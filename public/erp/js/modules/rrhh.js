@@ -572,7 +572,7 @@ function rrhhCalcPayrollForEmployee(emp, period) {
   } else {
     gross = baseSal * days;
     const hourly = baseSal / 8;
-    gross += h_50 * hourly * 0.5 + h_100 * hourly;
+    gross += h_50 * hourly * 1.5 + h_100 * hourly * 2;
   }
 
   const calc = rrhhCalcDeductions(gross);

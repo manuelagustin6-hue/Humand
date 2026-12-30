@@ -108,21 +108,28 @@ function _rptTesCalcRow(account, allTxs, from, to) {
   // Movements inside the period
   const periodTxs = acctTxs.filter(t => t.date >= from && t.date <= to);
 
-  const movClientes    = periodTxs
+  // Saldo final = saldo inicial + TODOS los movimientos del período (FX e intercompany
+  // mueven plata real, así que cuentan para el saldo).
+  const periodNet = periodTxs.reduce((s, t) => s + (t.type === 'income' ? (t.amount || 0) : -(t.amount || 0)), 0);
+
+  // Columnas operativas: excluir transferencias FX e intercompany (no son flujo operativo).
+  const operativas = periodTxs.filter(t => t.tx_type !== 'fx' && t.tx_type !== 'intercompany');
+
+  const movClientes    = operativas
     .filter(t => t.type === 'income')
     .reduce((s, t) => s + (t.amount || 0), 0);
 
-  const movProveedores = periodTxs
+  const movProveedores = operativas
     .filter(t => t.type === 'expense' && RTES_PROV_CATS.includes(t.category))
     .reduce((s, t) => s + (t.amount || 0), 0);
 
   // Everything else (salaries, taxes, general expenses, uncategorised)
-  const movTesoreria   = periodTxs
+  const movTesoreria   = operativas
     .filter(t => t.type === 'expense' && !RTES_PROV_CATS.includes(t.category))
     .reduce((s, t) => s + (t.amount || 0), 0);
 
-  const variacionNeta  = movClientes - movProveedores - movTesoreria;
-  const saldoFinal     = saldoInicial + variacionNeta;
+  const variacionNeta  = periodNet;
+  const saldoFinal     = saldoInicial + periodNet;
 
   return { account, saldoInicial, movClientes, movProveedores, movTesoreria, variacionNeta, saldoFinal, periodTxs };
 }
@@ -196,7 +203,12 @@ function _rptTesBuildTable(rows, from, to) {
 
   const sign = (n, pos) => n === 0 ? fmtMoney(0) : (pos ? '+' : '-') + fmtMoney(Math.abs(n));
 
-  return `
+  const _curs = [...new Set(rows.map(r => (r.account && r.account.currency) || 'ARS'))];
+  const _multiWarn = (_curs.length > 1 && !(window._tesConsol || ''))
+    ? `<div style="background:#fef3c7;color:#92400e;border:1px solid #fde68a;border-radius:8px;padding:10px 14px;margin-bottom:12px;font-size:12px"><i class="fas fa-triangle-exclamation"></i> Hay cuentas en varias monedas (${_curs.join(', ')}). Los totales de abajo suman monedas distintas — elegí <b>“Total en”</b> arriba para consolidar en una sola.</div>`
+    : '';
+
+  return `${_multiWarn}
 <div class="card">
   <div class="card-body" style="padding:0">
     <div class="table-wrap">

@@ -19,7 +19,7 @@ function renderCobranzas() {
     const cobrado = collections.filter(c => c.invoice_id === i.id).reduce((s2,c) => s2+c.amount, 0);
     return s + (i.total - cobrado);
   }, 0);
-  const overdueAmt = invoices.filter(i => i.status === 'overdue').reduce((s,i) => s+i.total, 0);
+  const overdueAmt = invoices.filter(i => i.status === 'overdue').reduce((s,i) => s + (i.total - collections.filter(c => c.invoice_id === i.id).reduce((s2,c) => s2 + c.amount, 0)), 0);
 
   document.getElementById('content').innerHTML = `
 <div class="page-header">
@@ -441,6 +441,15 @@ function _cobranzaAsiento(coll) {
 
 function _cobranzaToTesoreria(accountId, coll, clientName) {
   if (!accountId || !(coll.amount > 0)) return;
+  // Convertir a la moneda de la cuenta destino: el cobro puede estar en la moneda de
+  // la factura (USD) y la caja/cuenta en otra (ARS). Si no hay TC cargado, cae en
+  // el monto sin convertir (mejor esfuerzo, igual que DB.convertCurrency).
+  var _acct   = DB.getById('bankAccounts', accountId);
+  var _acctCur = (_acct && _acct.currency) || 'ARS';
+  var _collCur = coll.currency || _acctCur;
+  var _amt = (_collCur !== _acctCur && typeof DB.convertCurrency === 'function')
+    ? DB.convertCurrency(coll.amount, _collCur, _acctCur, coll.date)
+    : coll.amount;
   DB.insert('treasuryTx', {
     account_id:  accountId,
     project_id:  coll.project_id || '',
@@ -448,7 +457,7 @@ function _cobranzaToTesoreria(accountId, coll, clientName) {
     book:        (coll.iva_incluido === false && coll.tipo_cobranza && coll.tipo_cobranza !== 'factura') ? 'B' : 'A',
     category:    'Cobranza a cliente',
     description: 'Cobro' + (clientName ? ' — ' + clientName : '') + (coll.reference ? ' (' + coll.reference + ')' : ''),
-    amount:      coll.amount,
+    amount:      _amt,
     date:        coll.date || todayStr(),
     reference:   coll.reference || '',
     source:      'collection',
@@ -480,6 +489,7 @@ function saveCollection() {
     data.client_name = inv?.client_name || '';
     data.client_cuit = inv?.client_cuit || '';
     data.iva_incluido = false;
+    data.currency = inv?.currency || '';
 
     var _coll = DB.insert('collections', data);
     _cobranzaToTesoreria(accountId, _coll || data, data.client_name);

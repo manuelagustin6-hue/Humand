@@ -729,7 +729,11 @@ function vuRenderVentas() {
       var unit = units.find(function(u) { return u.id === v.unit_id; });
       var proj = unit ? projects.find(function(p) { return p.id === unit.project_id; }) : null;
       var st = VU_SALE_STATUS[v.status] || VU_SALE_STATUS.active;
-      var totalCobrado = cobros.filter(function(c) { return c.sale_id === v.id; }).reduce(function(s, c) { return s + (c.amount || 0); }, 0);
+      var totalCobrado = cobros.filter(function(c) { return c.sale_id === v.id; }).reduce(function(s, c) {
+        var amt = (c.currency && v.currency && c.currency !== v.currency && typeof DB.convertCurrency === 'function')
+          ? DB.convertCurrency(c.amount || 0, c.currency, v.currency, c.date) : (c.amount || 0);
+        return s + amt;
+      }, 0);
       var saldo = (v.sale_price || 0) - totalCobrado;
       html += '<tr>' +
         '<td><b>' + (v.contract_number || v.id.slice(0, 8)) + '</b><br><span style="font-size:11px;color:var(--text-muted)">' + (proj ? proj.name : '') + '</span></td>' +
@@ -1034,7 +1038,11 @@ function vuRenderCuotas(filterSaleId) {
     displayVentas.forEach(function(v) {
       var unit = units.find(function(u) { return u.id === v.unit_id; });
       var ventaCobros = cobros.filter(function(c) { return c.sale_id === v.id; });
-      var totalCobrado = ventaCobros.reduce(function(s, c) { return s + (c.amount || 0); }, 0);
+      var totalCobrado = ventaCobros.reduce(function(s, c) {
+        var amt = (c.currency && v.currency && c.currency !== v.currency && typeof DB.convertCurrency === 'function')
+          ? DB.convertCurrency(c.amount || 0, c.currency, v.currency, c.date) : (c.amount || 0);
+        return s + amt;
+      }, 0);
       var saldo = (v.sale_price || 0) - totalCobrado;
       var installments = v.installments || [];
 
@@ -1060,6 +1068,7 @@ function vuRenderCuotas(filterSaleId) {
               var today = todayStr();
               var isOverdue = inst.status === 'pending' && inst.due_date < today;
               var statusLabel = inst.status === 'paid' ? '<span class="badge badge-green">Pagado</span>' :
+                inst.status === 'partial' ? '<span class="badge badge-blue">Parcial</span>' :
                 (isOverdue ? '<span class="badge badge-red">Vencido</span>' : '<span class="badge badge-yellow">Pendiente</span>');
               var adj = (typeof cacCuotaAmount === 'function') ? cacCuotaAmount(v, inst) : { amount: inst.amount, estado: '' };
               var cobrarAmt = adj.amount || inst.amount || 0;
@@ -1140,14 +1149,24 @@ function vuConfirmCobro(saleId, installmentId) {
     cac_base_amount: cac ? cac.base : null,
   });
 
-  // Mark installment as paid
+  // Marcar la cuota: "pagada" solo si lo cobrado acumulado alcanza el importe de
+  // la cuota (ajustado por CAC si corresponde). Si no, queda "partial" y se puede
+  // seguir cobrando el saldo.
   var venta = DB.getById('ventasUnidades', saleId);
   if (venta && venta.installments) {
+    var _instObj = venta.installments.find(function(i){ return i.id === installmentId; });
+    var _dueAmt = (cac && cac.amount != null) ? cac.amount : (_instObj ? (_instObj.amount || 0) : 0);
+    var _collectedInst = DB.getAll('cobrosVentas')
+      .filter(function(c){ return c.sale_id === saleId && c.installment_id === installmentId; })
+      .reduce(function(s,c){ return s + (c.amount || 0); }, 0);
+    var _fullyPaid = _dueAmt > 0 ? (_collectedInst + 0.009 >= _dueAmt) : (cobAmt > 0);
     var insts = venta.installments.map(function(inst) {
       if (inst.id === installmentId) return Object.assign({}, inst, {
-        status: 'paid', paid_date: cobDate, paid_amount: cobAmt,
-        cac_estado: cac ? cac.estado : undefined,
-        cac_factor: cac ? cac.factor : undefined,
+        status: _fullyPaid ? 'paid' : 'partial',
+        paid_date: _fullyPaid ? cobDate : (inst.paid_date || ''),
+        paid_amount: _collectedInst,
+        cac_estado: cac ? cac.estado : inst.cac_estado,
+        cac_factor: cac ? cac.factor : inst.cac_factor,
       });
       return inst;
     });

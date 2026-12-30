@@ -78,7 +78,7 @@ function renderContractsListTab() {
 
   const active     = contracts.filter(c => c.status === 'active').length;
   const totalAmt   = contracts.reduce((s, c) => s + (c.total_amount || 0), 0);
-  const totalCert  = certs.filter(c => c.contract_id && c.status !== 'rejected').reduce((s, c) => s + (c.subtotal || 0), 0);
+  const totalCert  = certs.filter(c => c.contract_id && c.status === 'approved').reduce((s, c) => s + (c.subtotal || 0), 0);
   const avancePct  = totalAmt > 0 ? totalCert / totalAmt * 100 : 0;
 
   return `
@@ -130,7 +130,7 @@ function buildContractsTable(contracts, projects, suppliers, allCerts) {
   contracts.sort((a, b) => (b.start_date || '').localeCompare(a.start_date || '')).map(c => {
     const proj  = projects.find(p => p.id === c.project_id);
     const sup   = suppliers.find(s => s.id === c.contractor_id);
-    const certified = allCerts.filter(cert => cert.contract_id === c.id && cert.status !== 'rejected').reduce((s, cert) => s + (cert.subtotal || 0), 0);
+    const certified = allCerts.filter(cert => cert.contract_id === c.id && cert.status === 'approved').reduce((s, cert) => s + (cert.subtotal || 0), 0);
     const avance = c.total_amount > 0 ? certified / c.total_amount * 100 : 0;
     const sCfg = CONTRACT_STATUS[c.status] || { label: c.status || '-', cls: 'badge-gray' };
     return '<tr>' +
@@ -180,7 +180,7 @@ function filterContracts(q, project, status) {
 
 // ==== PLANILLA DE CERTIFICACIONES (previsión financiera) ====
 function renderCertScheduleTab() {
-  const certs     = DB.getAll('certificates').filter(c => c.contract_id && c.status !== 'rejected');
+  const certs     = DB.getAll('certificates').filter(c => c.contract_id && c.status === 'approved');
   const contracts = DB.getAll('contracts');
   const projects  = DB.getAll('projects');
   const suppliers = DB.getAll('suppliers');
@@ -271,7 +271,7 @@ function renderContractDetail(id) {
   const proj  = DB.getById('projects',  contract.project_id);
   const sup   = DB.getById('suppliers', contract.contractor_id);
   const certs = DB.getAll('certificates').filter(function(c) { return c.contract_id === id; });
-  const certified = certs.filter(function(c) { return c.status !== 'rejected'; }).reduce(function(s, c) { return s + (c.subtotal || 0); }, 0);
+  const certified = certs.filter(function(c) { return c.status === 'approved'; }).reduce(function(s, c) { return s + (c.subtotal || 0); }, 0);
   const avance = contract.total_amount > 0 ? certified / contract.total_amount * 100 : 0;
   const sCfg  = CONTRACT_STATUS[contract.status] || { label: contract.status || '-', cls: 'badge-gray' };
 
@@ -377,7 +377,7 @@ function renderContractDetail(id) {
 
 function _cdpDashboard(contract, certs) {
   const idx = contract.indice_id ? DB.getById('priceIndices', contract.indice_id) : null;
-  const approved = certs.filter(function(c) { return c.status !== 'rejected'; });
+  const approved = certs.filter(function(c) { return c.status === 'approved'; });
   const totalCert = approved.reduce(function(s, c) { return s + (c.subtotal || 0); }, 0);
   const avance = contract.total_amount > 0 ? totalCert / contract.total_amount * 100 : 0;
   const recent = certs.slice().sort(function(a, b) { return (b.date || '').localeCompare(a.date || ''); }).slice(0, 4);
@@ -435,7 +435,7 @@ function _cdpDashboard(contract, certs) {
 }
 
 function _cdpPartidas(contract, certs) {
-  const approved = certs.filter(function(c) { return c.status !== 'rejected'; });
+  const approved = certs.filter(function(c) { return c.status === 'approved'; });
   const accumByItem = _certAccumByItem(approved);
   if (!(contract.items || []).length) return '<div class="empty-state"><p>Sin partidas cargadas</p></div>';
   return '<div class="table-wrap"><table><thead><tr>' +
@@ -475,7 +475,7 @@ function _cdpCerts(contract, certs) {
   const supInvoices = DB.getAll('supplierInvoices');
   const pending  = certs.filter(function(c) { return c.status === 'pending'; }).length;
   const approved = certs.filter(function(c) { return c.status === 'approved'; }).length;
-  const totalAmt = certs.filter(function(c) { return c.status !== 'rejected'; }).reduce(function(s, c) { return s + (c.subtotal || 0); }, 0);
+  const totalAmt = certs.filter(function(c) { return c.status === 'approved'; }).reduce(function(s, c) { return s + (c.subtotal || 0); }, 0);
 
   var tableHtml = certs.length
     ? '<div class="table-wrap"><table><thead><tr>' +
@@ -856,7 +856,7 @@ function buildCronogramaHtml(contract, mode) {
   const todayPct  = clampVal((today - t0) / span * 100, 0, 100);
 
   const certs = DB.getAll('certificates').filter(function(c) {
-    return c.contract_id === contract.id && c.status !== 'rejected';
+    return c.contract_id === contract.id && c.status === 'approved';
   });
   const accumByItem = _certAccumByItem(certs);
 
@@ -1374,7 +1374,7 @@ function openContractCertForm(contractId) {
   const nextNum  = 'CERT-' + new Date().getFullYear() + '-' + String(DB.getAll('certificates').length + 1).padStart(3, '0');
 
   // accumulated certified qty per partida from prior certs (exclude rejected), by stable item_id
-  const priorCerts = DB.getAll('certificates').filter(c => c.contract_id === contractId && c.status !== 'rejected');
+  const priorCerts = DB.getAll('certificates').filter(c => c.contract_id === contractId && c.status === 'approved');
   const accum = _certAccumByItem(priorCerts);
 
   const _frContract = contract.fondo_reparo_pct != null ? contract.fondo_reparo_pct : 5;
@@ -1645,7 +1645,7 @@ function exportContracts() {
   exportXLSX('contratos.xlsx',
     ['Número', 'Proyecto', 'Contratista', 'Tipo', 'Inicio', 'Fin', 'Anticipo %', 'Fondo Reparo %', 'Forma Pago', 'Monto Contrato', 'Certificado', 'Estado'],
     contracts.map(function(c) {
-      const certified = certs.filter(function(cert) { return cert.contract_id === c.id && cert.status !== 'rejected'; })
+      const certified = certs.filter(function(cert) { return cert.contract_id === c.id && cert.status === 'approved'; })
                              .reduce(function(s, cert) { return s + (cert.subtotal || 0); }, 0);
       return [
         c.number,

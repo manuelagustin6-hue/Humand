@@ -307,7 +307,7 @@ function openInvoiceForm(id = null) {
   const _fcountry = (typeof fiscalCountry === 'function') ? fiscalCountry() : 'AR';
   const _fseq = DB.getAll('invoices').length + 1;
   const nextNum = (typeof fiscalNextIssued === 'function') ? fiscalNextIssued(_fcountry, _fseq) : `0001-${String(_fseq).padStart(8,'0')}`;
-  window._invAutoNum = id ? null : nextNum;   // marca "número autogenerado" (no tocado a mano)
+  window._invAutoNum = null;   // numeración MANUAL: nextNum solo se sugiere como placeholder
   const _finfo = (typeof fiscalFormatInfo === 'function') ? fiscalFormatInfo(_fcountry) : { hint: '' };
   const source = inv?.source || 'manual';
   const imputacion = inv?.imputacion || [];
@@ -317,7 +317,7 @@ function openInvoiceForm(id = null) {
 <div class="form-grid form-grid-2">
   <div class="form-group">
     <label class="form-label">Numero</label>
-    <input class="form-control" id="if-num" value="${inv?.number || nextNum}" placeholder="${_finfo.example || ''}">
+    <input class="form-control" id="if-num" value="${inv?.number || ''}" placeholder="${nextNum || _finfo.example || ''}">
     <small style="color:var(--text-muted)" id="if-num-hint">${_finfo.hint || ''}</small>
   </div>
   <div class="form-group">
@@ -689,22 +689,23 @@ async function saveInvoice(id) {
 
   const invType = document.getElementById('if-type').value;
 
-  // Número de comprobante. Si es una factura NUEVA con el número autogenerado
-  // (no lo tocó a mano), pedimos un correlativo ATÓMICO al servidor para que dos
-  // usuarios simultáneos nunca dupliquen. Si lo editó a mano, respetamos su valor.
+  // Número de comprobante: carga MANUAL (sin correlativo automático; depende de la
+  // razón social y el punto de venta). Validamos formato fiscal para comprobantes
+  // legales (A/B/C/M) y que el número no se repita dentro del mismo tipo y empresa.
   let invNumber = document.getElementById('if-num').value.trim();
-  const _invIsAuto = (!id && window._invAutoNum && invNumber === window._invAutoNum);
-  if (_invIsAuto) {
-    const _fc = (typeof fiscalCountry === 'function') ? fiscalCountry() : 'AR';
-    const _seq = await DB.nextNumber('invoice', DB.getAll('invoices').length + 1);
-    invNumber = (typeof fiscalNextIssued === 'function')
-      ? fiscalNextIssued(_fc, _seq) : `0001-${String(_seq).padStart(8, '0')}`;
-  } else if (typeof fiscalIsLegalType === 'function' && fiscalIsLegalType(invType)) {
-    // Validar formato del comprobante fiscal (Contabilidad A) para números manuales
+  if (!invNumber) { toast('El número de comprobante es obligatorio', 'error'); return; }
+  if (typeof fiscalIsLegalType === 'function' && fiscalIsLegalType(invType)
+      && typeof fiscalNormalizeNumber === 'function') {
     const norm = fiscalNormalizeNumber(invNumber, fiscalCountry());
     if (!norm.ok) { toast(norm.message, 'error'); return; }
     invNumber = norm.value;
   }
+  const _dupe = DB.getAll('invoices').some(function(f) {
+    return f.id !== id
+      && (f.number || '').trim() === invNumber
+      && ((f.type || f.tipo_comprobante || '') === invType);
+  });
+  if (_dupe) { toast('Ya existe una factura ' + invType + ' con el número ' + invNumber + ' en esta empresa. Verificá el comprobante.', 'error'); return; }
 
   const data = {
     number: invNumber,

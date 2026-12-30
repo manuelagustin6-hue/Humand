@@ -27,7 +27,8 @@ function polyFactor(poly) {
   });
   var factor = rows.reduce(function (s, r) { return s + r.contrib; }, 0);
   var sumInc = rows.reduce(function (s, r) { return s + r.incidencia; }, 0);
-  return { factor: factor, rows: rows, sumInc: sumInc };
+  var allOk = rows.length > 0 && rows.every(function (r) { return r.ok; });
+  return { factor: factor, rows: rows, sumInc: sumInc, allOk: allOk };
 }
 
 function renderPolinomicas() {
@@ -240,6 +241,10 @@ function calcPoly() {
   if (!poly) { out.innerHTML = ''; return; }
   var amount = Number((document.getElementById('pcalc-amount') || {}).value) || 0;
   var f = polyFactor(poly);
+  if (!f.allOk) {
+    out.innerHTML = '<div style="background:#fef2f2;color:var(--danger);border:1px solid #fecaca;border-radius:8px;padding:12px 14px;font-size:13px"><i class="fas fa-triangle-exclamation"></i> No se puede calcular la redeterminación: hay un índice eliminado o sin valor base en la fórmula. Revisá los componentes de la polinómica.</div>';
+    return;
+  }
   var adjusted = amount * f.factor;
   var diff = adjusted - amount;
 
