@@ -544,6 +544,13 @@ function markPOPaid(id) {
   const o = DB.getById('paymentOrders', id);
   if (!o) return;
   if (o.status === 'paid') { toast('La orden ya está pagada', 'info'); return; }
+  // Control anti-BEC también al EJECUTAR el pago: el CBU/alias pudo cambiar después
+  // de crear la OP. No se gira a un proveedor con pagos bloqueados sin revalidar.
+  if (typeof supplierPaymentBlocked === 'function' && supplierPaymentBlocked(o.supplier_id)) {
+    var _blk = (typeof supplierBlockReason === 'function') ? supplierBlockReason(o.supplier_id) : '';
+    toast('Proveedor con PAGOS BLOQUEADOS: ' + (_blk || 'requiere validación') + '. Resolvelo en Compras → Central de Proveedores antes de ejecutar el pago.', 'error');
+    return;
+  }
   DB.update('paymentOrders', id, { status: 'paid' });
   // Mark all applied invoices as paid
   if (o.applied_invoices && o.applied_invoices.length) {
@@ -594,9 +601,22 @@ function markPOPaid(id) {
 function deletePaymentOrder(id) {
   rsEnsureCompany('paymentOrders', id);
   confirmDialog('¿Eliminar esta orden de pago?', () => {
+    var o = DB.getById('paymentOrders', id);
     // Cascada: remover el egreso de tesorería generado por esta OP
     DB.getAll('treasuryTx').filter(function(t) { return t.source === 'payment_order' && t.source_id === id; })
       .forEach(function(t) { DB.remove('treasuryTx', t.id); });
+    // Si la OP estaba pagada: revertir el asiento automático y devolver las facturas
+    // aplicadas a pendiente (si no, quedaba un asiento huérfano y facturas en "paid").
+    if (o && o.status === 'paid') {
+      var _ref = o.number || o.id;
+      DB.getAll('journalEntries').filter(function(e) {
+        return e.auto_generated && e.operation_type === 'orden_pago' && e.reference === _ref;
+      }).forEach(function(e) { DB.remove('journalEntries', e.id); });
+      var _invIds = (o.applied_invoices && o.applied_invoices.length)
+        ? o.applied_invoices.map(function(x) { return x.id; })
+        : (o.supplier_invoice_id ? [o.supplier_invoice_id] : []);
+      _invIds.forEach(function(invId) { DB.update('supplierInvoices', invId, { status: 'pending' }); });
+    }
     DB.remove('paymentOrders', id);
     toast('Orden eliminada', 'warning');
     renderOrdenesPago();

@@ -762,7 +762,7 @@ function livaCitiExportCompras(mode) {
     var pIva  = parseFloat(si.perc_iva)  || 0;
     var pIibb = parseFloat(si.perc_iibb) || 0;
     var total = parseFloat(si.total)     || 0;
-    var rate  = parseFloat(si.iva_rate)  || 21;
+    var rate  = (si.iva_rate != null && si.iva_rate !== '') ? parseFloat(si.iva_rate) : 21;
 
     cbteLines.push([
       fecha,                     // 1  Fecha AAAAMMDD
@@ -845,7 +845,7 @@ function livaCitiExportVentas(mode) {
     var sub     = parseFloat(inv.subtotal) || 0;
     var iva     = parseFloat(inv.tax)      || 0;
     var total   = parseFloat(inv.total)    || 0;
-    var rate    = inv.iva_rate ? parseFloat(inv.iva_rate) : (sub > 0 && iva > 0 ? Math.round((iva/sub)*1000)/10 : 21);
+    var rate    = (inv.iva_rate != null && inv.iva_rate !== '') ? parseFloat(inv.iva_rate) : (sub > 0 && iva > 0 ? Math.round((iva/sub)*1000)/10 : 21);
 
     cbteLines.push([
       fecha,

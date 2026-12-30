@@ -326,7 +326,7 @@ function renderArcaPreview() {
       '<td>' + escapeHtml(r.supplier) + '</td>' +
       '<td style="font-size:11px;color:#64748b">' + escapeHtml(r.supplier_cuit) + '</td>' +
       '<td><span class="badge badge-blue">' + escapeHtml(r.name) + '</span></td>' +
-      '<td style="text-align:right;font-variant-numeric:tabular-nums">' + fmtMoney(r.gross_amount) + '</td>' +
+      '<td style="text-align:right;font-variant-numeric:tabular-nums">' + fmtMoney(r.base_amount != null ? r.base_amount : r.gross_amount) + '</td>' +
       '<td style="text-align:right">' + r.rate + '%</td>' +
       '<td style="text-align:right;font-variant-numeric:tabular-nums;color:#d97706"><strong>' + fmtMoney(r.amount) + '</strong></td>' +
     '</tr>').join('') +
@@ -350,7 +350,7 @@ function exportARCAExcel() {
         r.supplier_cuit,
         r.supplier,
         r.name,
-        r.gross_amount,
+        r.base_amount != null ? r.base_amount : r.gross_amount,
         r.rate,
         r.amount,
       ];

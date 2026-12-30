@@ -17,7 +17,7 @@ function nextJournalNumber() {
 }
 
 var AJ_TYPES = [
-  { id: 'fact_emitida',        name: 'Factura Emitida',          desc: 'Al emitir factura a cliente',           icon: 'fa-file-invoice-dollar', default_side: 'credit', side_label: 'Cuenta a Cobrar (AR) — contraparte de cada rubro de venta', has_iva: true },
+  { id: 'fact_emitida',        name: 'Factura Emitida',          desc: 'Al emitir factura a cliente',           icon: 'fa-file-invoice-dollar', default_side: 'debit', side_label: 'Cuenta a Cobrar (AR) — contraparte de cada rubro de venta', has_iva: true },
   { id: 'nc_emitida',          name: 'Nota de Credito Emitida',  desc: 'Al emitir nota de credito a cliente',   icon: 'fa-file-circle-minus',   default_side: 'debit',  side_label: 'Cuenta de Ventas (devolucion)' },
   { id: 'nd_emitida',          name: 'Nota de Debito Emitida',   desc: 'Al emitir nota de debito a cliente',    icon: 'fa-file-circle-plus',    default_side: 'debit',  side_label: 'Cuenta a Cobrar (AR)' },
   { id: 'nc_proveedor',        name: 'Nota de Credito Recibida', desc: 'Al recibir nota de credito de proveedor',icon: 'fa-file-circle-minus',  default_side: 'debit',  side_label: 'Cuenta a Pagar (AP) — devolucion' },
