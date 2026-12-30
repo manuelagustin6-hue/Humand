@@ -315,6 +315,19 @@ function renderControlPresupuestal(projectId) {
         indices.map(function(i) { return '<option value="' + i.id + '"' + (rd.indexId === i.id ? ' selected' : '') + '>' + i.code + '</option>'; }).join('') +
         '</select>';
 
+      // Selector de MES BASE: trae los meses (y su valor) del historial del índice
+      // elegido. El factor usa "índice hoy ÷ índice del mes base".
+      let baseSel = '';
+      if (rd.indexId && rd.idx && rd.idx.history && rd.idx.history.length) {
+        const _curBase = (rd.p && rd.p.index_base_date) ? String(rd.p.index_base_date).slice(0, 7) : '';
+        const _months = {};
+        rd.idx.history.forEach(function(h) { const ym = String(h.date || '').slice(0, 7); if (ym) _months[ym] = h.value; });
+        const _mkeys = Object.keys(_months).sort().reverse();
+        let _opts = _curBase ? '' : '<option value="" selected>base: sin fijar</option>';
+        _opts += _mkeys.map(function(m) { return '<option value="' + m + '"' + (_curBase === m ? ' selected' : '') + '>base ' + m + ' (' + _months[m] + ')</option>'; }).join('');
+        baseSel = '<br><select title="Mes base del ajuste: índice de ese mes (desde el historial)" style="font-size:10px;padding:1px 4px;height:22px;border:1px solid #e2e8f0;border-radius:5px;background:#fff;margin-top:3px;color:#64748b;max-width:120px" onchange="updatePartidaBaseMonth(\'' + projectId + '\',\'' + r.id + '\',this.value)">' + _opts + '</select>';
+      }
+
       const prevTip = rd.previsionBruta !== rd.previsionEfectiva
         ? 'Bruta: ' + fmtMoney(rd.previsionBruta) + ' − Contratado: ' + fmtMoney(rd.contratado) + ' = Efectiva: ' + fmtMoney(rd.previsionEfectiva)
         : 'Editar previsión';
@@ -334,7 +347,7 @@ function renderControlPresupuestal(projectId) {
             (rd.budgetAmt ? arsNum(rd.budgetAmt, 'blue') : emptyEdit) +
           '</span>' +
         '</td>' +
-        '<td style="padding:8px 12px;text-align:center">' + idxSel + '</td>' +
+        '<td style="padding:8px 12px;text-align:center">' + idxSel + baseSel + '</td>' +
         '<td style="padding:8px 12px;text-align:right;white-space:nowrap">' +
           (rd.budgetAmt
             ? (rd.idx && rd.factor !== 1 ? '<span title="Factor ' + rd.factor.toFixed(4) + '">' + arsNum(rd.presupuestoAjustado) + '</span>' : arsNum(rd.presupuestoAjustado))
@@ -638,6 +651,19 @@ function updatePartidaIndex(projectId, rubroId, indexId) {
     DB.update('presupuestoPartidas', existing.id, _upd);
   } else if (indexId) {
     DB.insert('presupuestoPartidas', { project_id: projectId, rubro_id: rubroId, index_id: indexId, index_base_date: _baseDate });
+  }
+  refreshSeguimientoPartidas(projectId);
+}
+
+// Fija el mes base del ajuste por índice de una partida (YYYY-MM). El valor del
+// índice de ese mes se toma automáticamente del historial (ver segPartidaFactor).
+function updatePartidaBaseMonth(projectId, rubroId, ym) {
+  const existing = DB.getAll('presupuestoPartidas').find(p => p.project_id === projectId && p.rubro_id === rubroId);
+  const baseDate = ym ? (ym + '-01') : '';
+  if (existing) {
+    DB.update('presupuestoPartidas', existing.id, { index_base_date: baseDate });
+  } else {
+    DB.insert('presupuestoPartidas', { project_id: projectId, rubro_id: rubroId, index_base_date: baseDate });
   }
   refreshSeguimientoPartidas(projectId);
 }
