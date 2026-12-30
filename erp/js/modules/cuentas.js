@@ -195,7 +195,7 @@ function renderCuentasProv() {
     var invs = invoices.filter(function(i) { return i.supplier_id === s.id && (i._company_id||'') === cid; });
     var pays = payments.filter(function(p) { return p.supplier_id === s.id && (p._company_id||'') === cid; });
     var facturado = invs.reduce(function(sum, i) { return sum + (i.total || 0); }, 0);
-    var pagado    = pays.reduce(function(sum, p) { return sum + (p.net_amount || 0); }, 0);
+    var pagado    = pays.reduce(function(sum, p) { return sum + (p.gross_amount != null ? p.gross_amount : (p.net_amount || 0)); }, 0);
     var saldo     = facturado - pagado;
     facByCur[cur] = (facByCur[cur]||0) + facturado;
     pagByCur[cur] = (pagByCur[cur]||0) + pagado;
@@ -355,7 +355,7 @@ function cprovTabResumen(supplierId) {
   var invoices = DB.getAll('supplierInvoices').filter(function(i) { return i.supplier_id === supplierId; });
   var payments = DB.getAll('paymentOrders').filter(function(p) { return p.supplier_id === supplierId; });
   var facturado = invoices.reduce(function(s, i) { return s + (i.total || 0); }, 0);
-  var pagado    = payments.reduce(function(s, p) { return s + (p.net_amount || 0); }, 0);
+  var pagado    = payments.reduce(function(s, p) { return s + (p.gross_amount != null ? p.gross_amount : (p.net_amount || 0)); }, 0);
   var saldo     = facturado - pagado;
   var pendientes = invoices.filter(function(i) { return i.status !== 'paid'; });
   var vencidas   = pendientes.filter(function(i) { return i.due_date && i.due_date < todayStr(); });
@@ -404,7 +404,7 @@ function cprovTabActividad(supplierId) {
     var proj = projects.find(function(pr) { return pr.id === p.project_id; });
     movements.push({ date: p.date || '', type: 'pago', ref: p.number || '—',
       concept: (p.concept || 'Orden de Pago') + (proj ? ' — ' + proj.name : ''),
-      debit: 0, credit: p.net_amount || 0, id: p.id });
+      debit: 0, credit: (p.gross_amount != null ? p.gross_amount : (p.net_amount || 0)), id: p.id });
   });
   movements.sort(function(a, b) { return a.date.localeCompare(b.date); });
 

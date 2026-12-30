@@ -94,7 +94,7 @@ async function afipEmitir(invoiceId) {
     return p.length === 3 ? p[2] + '/' + p[1] + '/' + p[0] : iso;
   }
 
-  var alicuota = inv.iva_rate || 21;
+  var alicuota = (inv.iva_rate != null ? inv.iva_rate : 21);
   var items = inv.items || [];
 
   var detalle = items.map(function(it) {

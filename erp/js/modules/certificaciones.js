@@ -213,7 +213,7 @@ function viewCert(id) {
       <span>Subtotal del Período</span><span>${fmtMoney(cert.subtotal)}</span>
     </div>
     <div style="display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid var(--border);font-size:13px;color:var(--warning)">
-      <span>Fondo de Reparo (${cert.retention_pct||5}%)</span><span>- ${fmtMoney(cert.retention_amount||0)}</span>
+      <span>Fondo de Reparo (${cert.retention_pct != null ? cert.retention_pct : 5}%)</span><span>- ${fmtMoney(cert.retention_amount||0)}</span>
     </div>
     <div style="display:flex;justify-content:space-between;padding:10px 0;font-size:16px;font-weight:700;color:var(--primary)">
       <span>NETO A COBRAR</span><span>${fmtMoney(cert.net_amount)}</span>

@@ -238,7 +238,7 @@ function renderControlPresupuestal(projectId) {
     const budgetAmt = p.budget_amount || 0;
     const indexId = p.index_id || '';
     const idx = indices.find(function(i) { return i.id === indexId; });
-    const factor = (idx && idx.base_value) ? (idx.current_value / idx.base_value) : 1;
+    const factor = (typeof segPartidaFactor === 'function') ? segPartidaFactor(idx, p) : ((idx && idx.base_value) ? (idx.current_value / idx.base_value) : 1);
     const presupuestoAjustado = budgetAmt * factor;
     const contratado = contratoMap[r.id] || 0;
     const changeOrders = changeOrderMap[r.id] || 0;
@@ -629,10 +629,15 @@ function savePartidaValue(projectId, rubroId, field) {
 
 function updatePartidaIndex(projectId, rubroId, indexId) {
   const existing = DB.getAll('presupuestoPartidas').find(p => p.project_id === projectId && p.rubro_id === rubroId);
+  // Mes base del ajuste = mes en que se carga/asigna el índice (índice hoy ÷ índice
+  // del mes base). Se captura una sola vez y queda fijo aunque el índice se sincronice.
+  const _baseDate = (typeof todayStr === 'function' ? todayStr() : new Date().toISOString().slice(0, 10)).slice(0, 7) + '-01';
   if (existing) {
-    DB.update('presupuestoPartidas', existing.id, { index_id: indexId });
+    const _upd = { index_id: indexId };
+    if (indexId && !existing.index_base_date) _upd.index_base_date = _baseDate;
+    DB.update('presupuestoPartidas', existing.id, _upd);
   } else if (indexId) {
-    DB.insert('presupuestoPartidas', { project_id: projectId, rubro_id: rubroId, index_id: indexId });
+    DB.insert('presupuestoPartidas', { project_id: projectId, rubro_id: rubroId, index_id: indexId, index_base_date: _baseDate });
   }
   refreshSeguimientoPartidas(projectId);
 }
@@ -763,7 +768,7 @@ function exportControlPresupuestal(projectId) {
     const p = partidaMap[r.id] || {};
     const budgetAmt = p.budget_amount || 0;
     const idx = indices.find(i => i.id === (p.index_id||''));
-    const factor = (idx && idx.base_value) ? (idx.current_value / idx.base_value) : 1;
+    const factor = (typeof segPartidaFactor === 'function') ? segPartidaFactor(idx, p) : ((idx && idx.base_value) ? (idx.current_value / idx.base_value) : 1);
     const ajustado = budgetAmt * factor;
     const contratado = contratoMap[r.id] || 0;
     const changeOrders = changeOrderMap[r.id] || 0;

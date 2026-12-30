@@ -235,7 +235,7 @@ function openNotaForm(type, id) {
   const nota = id ? DB.getById('notasCreditoDebito', id) : null;
   const isRec = nt.dir === 'rec';
   const suppliers = DB.getAll('suppliers');
-  const clients   = DB.getAll('clients');
+  const clients   = DB.getAll('clientes');
   const projects  = DB.getAll('projects');
 
   // Reference docs (invoices or SI)

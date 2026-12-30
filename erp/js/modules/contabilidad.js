@@ -428,6 +428,9 @@ function renderBalance(accounts, entries) {
   const totalAssets = sumBalances(accounts.filter(a => a.type === 'asset'), balances);
   const totalLiabilities = sumBalances(accounts.filter(a => a.type === 'liability'), balances);
   const totalEquity = sumBalances(accounts.filter(a => a.type === 'equity'), balances);
+  // Resultado del ejercicio (Ingresos − Egresos): sin asiento de cierre, el resultado
+  // vivo integra el PN para que el Balance cierre (Activo = Pasivo + PN + Resultado).
+  const result = sumBalances(accounts.filter(a => a.type === 'revenue'), balances) - sumBalances(accounts.filter(a => a.type === 'expense'), balances);
 
   function renderAccountTree(parentId, level = 0) {
     const children = accounts.filter(a => a.parent_id === parentId);
@@ -482,7 +485,7 @@ function renderBalance(accounts, entries) {
     </div>
 
     <div class="card">
-      <div class="card-header" style="background:#ecfdf5"><span class="card-title text-success"><i class="fas fa-landmark"></i> PATRIMONIO NETO</span><strong>${fmtMoney(totalEquity)}</strong></div>
+      <div class="card-header" style="background:#ecfdf5"><span class="card-title text-success"><i class="fas fa-landmark"></i> PATRIMONIO NETO</span><strong>${fmtMoney(totalEquity + result)}</strong></div>
       <div class="card-body" style="padding:8px 0">
         <div class="account-tree">
           ${accounts.filter(a => a.type==='equity' && !a.parent_id).map(a => `
@@ -493,8 +496,11 @@ function renderBalance(accounts, entries) {
             ${renderAccountTree(a.id, 1)}
           `).join('')}
         </div>
+        <div class="account-node level-1" style="padding:8px 16px;display:flex;justify-content:space-between;font-style:italic">
+          <span>Resultado del ejercicio (no asignado)</span><span class="number-cell">${fmtMoney(result)}</span>
+        </div>
         <div style="padding:10px 16px;border-top:2px solid var(--success);display:flex;justify-content:space-between;font-weight:700;font-size:14px">
-          <span>TOTAL P.N.</span><span class="number-cell text-success">${fmtMoney(totalEquity)}</span>
+          <span>TOTAL P.N.</span><span class="number-cell text-success">${fmtMoney(totalEquity + result)}</span>
         </div>
       </div>
     </div>
@@ -502,10 +508,10 @@ function renderBalance(accounts, entries) {
     <div class="card mt-2" style="background:var(--primary);color:#fff;padding:16px">
       <div style="display:flex;justify-content:space-between;font-size:14px;font-weight:700">
         <span>TOTAL PASIVO + PATRIMONIO NETO</span>
-        <span>${fmtMoney(totalLiabilities + totalEquity)}</span>
+        <span>${fmtMoney(totalLiabilities + totalEquity + result)}</span>
       </div>
       <div style="font-size:11px;opacity:.8;margin-top:4px">
-        ${Math.abs(totalAssets - (totalLiabilities + totalEquity)) < 1 ? '✓ Balance cuadrado' : `⚠ Diferencia: ${fmtMoney(totalAssets - (totalLiabilities + totalEquity))}`}
+        ${Math.abs(totalAssets - (totalLiabilities + totalEquity + result)) < 1 ? '✓ Balance cuadrado' : `⚠ Diferencia: ${fmtMoney(totalAssets - (totalLiabilities + totalEquity + result))}`}
       </div>
     </div>
   </div>
@@ -1186,22 +1192,32 @@ function buildMayoresList(accounts, entries, filterQ, filterFrom, filterTo, filt
     if (filterQ && !accName.toLowerCase().includes(filterQ.toLowerCase()) && !code.includes(filterQ)) return;
     if (filterType && accType !== filterType) return;
 
-    let movements = accountsWithEntries[code].slice().sort((a, b) => a.date.localeCompare(b.date));
+    const allMovements = accountsWithEntries[code].slice().sort((a, b) => a.date.localeCompare(b.date));
+    let movements = allMovements;
 
-    if (filterFrom) movements = movements.filter(m => m.date >= filterFrom);
+    // Saldo anterior: arrastre de los movimientos previos al "Desde" para que la
+    // columna Saldo muestre el saldo real de la cuenta, no solo el del período.
+    let opening = 0;
+    if (filterFrom) {
+      opening = allMovements.filter(m => m.date < filterFrom).reduce((s, m) => s + m.debit - m.credit, 0);
+      movements = movements.filter(m => m.date >= filterFrom);
+    }
     if (filterTo) movements = movements.filter(m => m.date <= filterTo);
 
     if (!movements.length) return;
 
     const totalDebit = movements.reduce((s, m) => s + m.debit, 0);
     const totalCredit = movements.reduce((s, m) => s + m.credit, 0);
-    const finalBalance = totalDebit - totalCredit;
+    const finalBalance = opening + totalDebit - totalCredit;
 
     const typeLabel = typeLabels[accType] || accType;
     const typeColor = typeColors[accType] || 'badge-gray';
 
-    let runningBalance = 0;
-    const rows = movements.map(m => {
+    let runningBalance = opening;
+    const openingRow = (filterFrom && opening !== 0)
+      ? `<tr style="background:var(--bg-subtle,#f8fafc);font-style:italic"><td>${fmtDate(filterFrom)}</td><td></td><td>Saldo anterior</td><td></td><td class="number-cell text-right">-</td><td class="number-cell text-right">-</td><td class="number-cell text-right" style="font-weight:600">${fmtMoney(opening)}</td></tr>`
+      : '';
+    const rows = openingRow + movements.map(m => {
       runningBalance += m.debit - m.credit;
       const balColor = runningBalance >= 0 ? 'var(--success)' : 'var(--danger)';
       return `<tr ${m.draft ? 'style="opacity:.6"' : ''}>

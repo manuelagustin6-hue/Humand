@@ -724,9 +724,10 @@ function _concSaveMovements() {
     DB.insert('treasuryTx', {
       account_id: accountId,
       date: date,
-      type: type,
+      type: (type === 'credit' ? 'income' : 'expense'),
       amount: total,
       concept: concept,
+      description: concept,
       reference: 'Banco (conciliación)',
     });
     toast('Movimiento registrado correctamente', 'success');
@@ -735,9 +736,10 @@ function _concSaveMovements() {
       DB.insert('treasuryTx', {
         account_id: accountId,
         date: row.date || date,
-        type: row.type || type,
+        type: ((row.type || type) === 'credit' ? 'income' : 'expense'),
         amount: row._grossAmount || row.amount,
         concept: concept + (row.desc ? ' — ' + row.desc : ''),
+        description: concept + (row.desc ? ' — ' + row.desc : ''),
         reference: 'Banco (conciliación)',
       });
     });

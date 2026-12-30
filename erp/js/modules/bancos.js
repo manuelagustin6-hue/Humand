@@ -46,14 +46,21 @@ function chRenderSummary(cheques) {
   var received = cheques.filter(function(c) { return c.type === 'received'; });
   var issued = cheques.filter(function(c) { return c.type === 'issued'; });
 
-  var totalWallet = received.filter(function(c) { return c.status === 'wallet'; })
-    .reduce(function(s, c) { return s + (c.amount || 0); }, 0);
-  var totalDeposited = received.filter(function(c) { return c.status === 'deposited'; })
-    .reduce(function(s, c) { return s + (c.amount || 0); }, 0);
-  var totalIssued = issued.filter(function(c) { return c.status !== 'paid' && c.status !== 'rejected'; })
-    .reduce(function(s, c) { return s + (c.amount || 0); }, 0);
-  var totalRejected = cheques.filter(function(c) { return c.status === 'rejected'; })
-    .reduce(function(s, c) { return s + (c.amount || 0); }, 0);
+  // Totales por moneda — no se suman ARS/USD/UYU entre sí.
+  function _chByCur(list) {
+    var m = {};
+    list.forEach(function(c) { var cur = c.currency || 'ARS'; m[cur] = (m[cur] || 0) + (c.amount || 0); });
+    return m;
+  }
+  function _chFmt(m) {
+    var ks = Object.keys(m);
+    if (!ks.length) return fmtMoney(0);
+    return ks.map(function(k) { return fmtMoney(m[k], k); }).join(' · ');
+  }
+  var totalWallet = _chByCur(received.filter(function(c) { return c.status === 'wallet'; }));
+  var totalDeposited = _chByCur(received.filter(function(c) { return c.status === 'deposited'; }));
+  var totalIssued = _chByCur(issued.filter(function(c) { return c.status !== 'paid' && c.status !== 'rejected'; }));
+  var totalRejected = _chByCur(cheques.filter(function(c) { return c.status === 'rejected'; }));
 
   var panel = document.getElementById('cheques-summary');
   if (!panel) return;
@@ -62,23 +69,23 @@ function chRenderSummary(cheques) {
     '<div class="stats-grid" style="grid-template-columns:repeat(4,1fr)">' +
       '<div class="stat-card">' +
         '<div class="stat-icon blue"><i class="fas fa-wallet"></i></div>' +
-        '<div><div class="stat-value">' + fmtMoney(totalWallet) + '</div>' +
+        '<div><div class="stat-value">' + _chFmt(totalWallet) + '</div>' +
         '<div class="stat-label">En Cartera</div>' +
         '<div class="stat-delta">' + received.filter(function(c) { return c.status === 'wallet'; }).length + ' cheques</div></div>' +
       '</div>' +
       '<div class="stat-card">' +
         '<div class="stat-icon green"><i class="fas fa-building-columns"></i></div>' +
-        '<div><div class="stat-value">' + fmtMoney(totalDeposited) + '</div>' +
+        '<div><div class="stat-value">' + _chFmt(totalDeposited) + '</div>' +
         '<div class="stat-label">Depositados</div></div>' +
       '</div>' +
       '<div class="stat-card">' +
         '<div class="stat-icon yellow"><i class="fas fa-paper-plane"></i></div>' +
-        '<div><div class="stat-value">' + fmtMoney(totalIssued) + '</div>' +
+        '<div><div class="stat-value">' + _chFmt(totalIssued) + '</div>' +
         '<div class="stat-label">Emitidos Pendientes</div></div>' +
       '</div>' +
       '<div class="stat-card">' +
         '<div class="stat-icon red"><i class="fas fa-times-circle"></i></div>' +
-        '<div><div class="stat-value">' + fmtMoney(totalRejected) + '</div>' +
+        '<div><div class="stat-value">' + _chFmt(totalRejected) + '</div>' +
         '<div class="stat-label">Rechazados</div></div>' +
       '</div>' +
     '</div>';
@@ -448,14 +455,13 @@ function baRenderTabCuentas(accounts, movements, treasuryTx) {
     return;
   }
 
-  var totalARS = 0;
-  var totalUSD = 0;
+  var totByCur = {};
   var cards = '';
 
   accounts.forEach(function(acc) {
     var balance = baCalcBalance(acc, movements, treasuryTx);
-    if (acc.currency === 'USD') totalUSD += balance;
-    else totalARS += balance;
+    var _cur = acc.currency || 'ARS';
+    totByCur[_cur] = (totByCur[_cur] || 0) + balance;
 
     var balanceColor = balance >= 0 ? 'var(--success)' : 'var(--danger)';
     var icon = typeIcons[acc.type] || 'fa-building-columns';
@@ -505,17 +511,14 @@ function baRenderTabCuentas(accounts, movements, treasuryTx) {
   });
 
   var summary =
-    '<div class="stats-grid" style="grid-template-columns:repeat(3,1fr);margin-bottom:20px">' +
-      '<div class="stat-card">' +
-        '<div class="stat-icon blue"><i class="fas fa-wallet"></i></div>' +
-        '<div><div class="stat-value">' + fmtMoney(totalARS) + '</div>' +
-        '<div class="stat-label">Total ARS</div></div>' +
-      '</div>' +
-      '<div class="stat-card">' +
-        '<div class="stat-icon green"><i class="fas fa-dollar-sign"></i></div>' +
-        '<div><div class="stat-value">' + fmtMoney(totalUSD) + '</div>' +
-        '<div class="stat-label">Total USD</div></div>' +
-      '</div>' +
+    '<div class="stats-grid" style="grid-template-columns:repeat(auto-fit,minmax(160px,1fr));margin-bottom:20px">' +
+      Object.keys(totByCur).sort().map(function(cur) {
+        return '<div class="stat-card">' +
+          '<div class="stat-icon blue"><i class="fas fa-wallet"></i></div>' +
+          '<div><div class="stat-value">' + fmtMoney(totByCur[cur], cur) + '</div>' +
+          '<div class="stat-label">Total ' + cur + '</div></div>' +
+        '</div>';
+      }).join('') +
       '<div class="stat-card">' +
         '<div class="stat-icon yellow"><i class="fas fa-landmark"></i></div>' +
         '<div><div class="stat-value">' + accounts.length + '</div>' +

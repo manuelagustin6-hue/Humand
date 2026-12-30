@@ -79,6 +79,9 @@ function renderRetenciones() {
   });
 
   const totalApplied = applied.reduce((s,r) => s + (r.amount||0), 0);
+  // Total por moneda (no se suman ARS/USD/UYU entre sí).
+  const _totApplByCur = applied.reduce((m,r) => { var c = r.currency || 'ARS'; m[c] = (m[c]||0) + (r.amount||0); return m; }, {});
+  const _totApplStr = Object.keys(_totApplByCur).length ? Object.keys(_totApplByCur).sort().map(c => fmtMoney(_totApplByCur[c], c)).join(' · ') : fmtMoney(0);
   const retTypes = [...new Set(applied.map(r => r.name))].sort();
   const _multiCur = [...new Set(paymentOrders.map(o => rsCur(o)))].length > 1;
 
@@ -101,7 +104,7 @@ ${rsSelectorHtml('retenciones', _multiCur ? '<span style="font-size:11px;color:v
     <div class="stat-value">${retentions.length}</div><div class="stat-label">Tipos de Retención</div>
     <div class="stat-delta up">${retentions.filter(r=>r.active).length} activas</div></div></div>
   <div class="stat-card"><div class="stat-icon yellow"><i class="fas fa-coins"></i></div><div>
-    <div class="stat-value">${fmtMoney(totalApplied)}</div><div class="stat-label">Total Retenido</div></div></div>
+    <div class="stat-value" style="font-size:${Object.keys(_totApplByCur).length>1?'15px':''}">${_totApplStr}</div><div class="stat-label">Total Retenido</div></div></div>
   <div class="stat-card"><div class="stat-icon cyan"><i class="fas fa-receipt"></i></div><div>
     <div class="stat-value">${applied.length}</div><div class="stat-label">Aplicaciones Totales</div></div></div>
   <div class="stat-card"><div class="stat-icon green"><i class="fas fa-check-circle"></i></div><div>
@@ -326,7 +329,7 @@ function renderArcaPreview() {
       '<td>' + escapeHtml(r.supplier) + '</td>' +
       '<td style="font-size:11px;color:#64748b">' + escapeHtml(r.supplier_cuit) + '</td>' +
       '<td><span class="badge badge-blue">' + escapeHtml(r.name) + '</span></td>' +
-      '<td style="text-align:right;font-variant-numeric:tabular-nums">' + fmtMoney(r.gross_amount) + '</td>' +
+      '<td style="text-align:right;font-variant-numeric:tabular-nums">' + fmtMoney(r.base_amount != null ? r.base_amount : r.gross_amount) + '</td>' +
       '<td style="text-align:right">' + r.rate + '%</td>' +
       '<td style="text-align:right;font-variant-numeric:tabular-nums;color:#d97706"><strong>' + fmtMoney(r.amount) + '</strong></td>' +
     '</tr>').join('') +
@@ -350,7 +353,7 @@ function exportARCAExcel() {
         r.supplier_cuit,
         r.supplier,
         r.name,
-        r.gross_amount,
+        r.base_amount != null ? r.base_amount : r.gross_amount,
         r.rate,
         r.amount,
       ];

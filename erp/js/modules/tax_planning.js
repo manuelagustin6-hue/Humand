@@ -551,7 +551,7 @@ function taxPlanEmpresa() {
 
   var cuitDue = '';
   if (co.cuit) {
-    var terminal = parseInt((co.cuit||'').replace(/\D/g,'').slice(-2,-1))||0;
+    var terminal = parseInt((co.cuit||'').replace(/\D/g,'').slice(-1))||0;
     var dueDays  = [20,21,22,23,24,25,26,27,28,19];
     var due = dueDays[terminal]||20;
     var dueMonth = month===12?1:month+1;
@@ -614,7 +614,7 @@ function taxPlanCalendario(companies) {
   }
 
   var coRows = companies.map(function(co) {
-    var terminal = parseInt((co.cuit||'').replace(/\D/g,'').slice(-2,-1));
+    var terminal = parseInt((co.cuit||'').replace(/\D/g,'').slice(-1));
     if (isNaN(terminal)) terminal = 0;
     return { co:co, terminal:terminal, due:DUE_DAYS[terminal]||20 };
   });

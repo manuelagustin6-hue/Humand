@@ -1,4 +1,34 @@
 /* ===== ÍNDICES DE AJUSTE ===== */
+
+// Valor del índice vigente en un mes dado (YYYY-MM o YYYY-MM-DD): toma el último
+// punto del historial con fecha <= ese mes. Si la fecha base es anterior a todo el
+// historial, usa el primer punto; si no hay historial, cae en base_value.
+// Se usa para ajustar un presupuesto por "índice hoy ÷ índice del mes de carga".
+function indexValueAt(idx, dateStr) {
+  if (!idx) return 0;
+  var hist = idx.history || [];
+  if (!hist.length || !dateStr) return idx.base_value || 0;
+  var ym = String(dateStr).slice(0, 7);
+  var best = null;
+  hist.forEach(function(h) {
+    var hym = String(h.date || '').slice(0, 7);
+    if (hym <= ym && (!best || hym > String(best.date).slice(0, 7))) best = h;
+  });
+  if (best) return best.value;
+  var sorted = hist.slice().sort(function(a, b) { return String(a.date).localeCompare(String(b.date)); });
+  return sorted[0] ? sorted[0].value : (idx.base_value || 0);
+}
+
+// Factor de ajuste de una partida: índice actual ÷ índice del mes base de carga.
+// Si la partida no guarda mes base (datos viejos), cae en el base_value del índice.
+function segPartidaFactor(idx, p) {
+  if (!idx) return 1;
+  var baseVal = (p && p.index_base_date && typeof indexValueAt === 'function')
+    ? indexValueAt(idx, p.index_base_date)
+    : idx.base_value;
+  return baseVal ? (idx.current_value / baseVal) : 1;
+}
+
 function renderIndices() {
   const indices = DB.getAll('priceIndices');
 
