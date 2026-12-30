@@ -218,7 +218,7 @@ function _livaGetCompras(p, companyId) {
 function _livaVentasRow(doc, type) {
   const sub  = parseFloat(doc.subtotal) || 0;
   const iva  = parseFloat(doc.tax) || 0;
-  const rate = doc.iva_rate ? parseFloat(doc.iva_rate) : (sub > 0 && iva > 0 ? Math.round((iva/sub)*100*10)/10 : 21);
+  const rate = (doc.iva_rate != null && doc.iva_rate !== '') ? parseFloat(doc.iva_rate) : (sub > 0 && iva > 0 ? Math.round((iva/sub)*100*10)/10 : 21);
   const sign = type === 'NC' ? -1 : 1;
 
   return {
