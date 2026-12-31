@@ -22,13 +22,16 @@ function renderRetenciones() {
   }
   const retentions = DB.getAll('retentions');   // reglas: config por empresa
   const paymentOrders = rsScoped('paymentOrders', 'retenciones');   // historial: consolidado
+  // Keyeado por empresa+id: los IDs de proveedor se repiten entre razones sociales,
+  // y resolver por id solo mezclaría nombre/CUIT de otra empresa en la salida fiscal.
   var supById = {};
-  ((typeof DB.getAllConsolidated === 'function') ? DB.getAllConsolidated('suppliers') : DB.getAll('suppliers')).forEach(function(s){ supById[s.id] = s; });
+  ((typeof DB.getAllConsolidated === 'function') ? DB.getAllConsolidated('suppliers') : DB.getAll('suppliers')).forEach(function(s){ supById[(s._company_id||'') + '|' + s.id] = s; });
+  function _retSup(o) { return supById[(o._company_id||'') + '|' + o.supplier_id] || supById['|' + o.supplier_id]; }
 
   // Build full applied list with supplier details
   const applied = [];
   paymentOrders.forEach(o => {
-    const sup = supById[o.supplier_id];
+    const sup = _retSup(o);
     (o.retentions||[]).forEach(r => {
       applied.push({
         ...r,

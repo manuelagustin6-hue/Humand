@@ -29,8 +29,11 @@ function renderPanelObra() {
   var contratado = contracts.reduce(function(s,c){ return s + _poNum(c.total_amount); }, 0);
   var adicNet = contracts.reduce(function(s,c){ return s + ((typeof adicionalesNet === 'function') ? adicionalesNet(c.adicionales || []) : 0); }, 0);
 
-  var certs = byP('certificates');
-  var certificado = certs.reduce(function(s,c){ return s + _poNum(c.net_amount); }, 0);
+  // Solo certificaciones vigentes (excluye borradores/rechazadas, que no están aprobadas
+  // y no deben inflar el "Certificado a la fecha" ni el semáforo económico). Se usa
+  // subtotal (pre-retención) para alinear con el módulo de Contratos.
+  var certs = byP('certificates').filter(function(c){ return c.status !== 'draft' && c.status !== 'rejected'; });
+  var certificado = certs.reduce(function(s,c){ return s + _poNum(c.subtotal != null ? c.subtotal : c.net_amount); }, 0);
   var certRetenido = certs.reduce(function(s,c){ return s + _poNum(c.retention_amount); }, 0);
 
   var invoices = byP('invoices');

@@ -23,7 +23,7 @@ function _acopioBadge(estado) {
 function _genAcopioNumber() {
   var all = DB.getAll('priceLists');
   var yr = new Date().getFullYear();
-  var seq = all.filter(function (a) { return (a.number || '').indexOf('AC-' + yr) === 0; }).length + 1;
+  var seq = nextDocSeq(all, 'number', 'AC-' + yr);
   return 'AC-' + yr + '-' + String(seq).padStart(3, '0');
 }
 

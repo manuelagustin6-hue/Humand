@@ -6,7 +6,7 @@ function _apuLatestRate(from, to) {
   const direct = rates.filter(r => r.from === from && r.to === to).sort((a,b) => b.date.localeCompare(a.date))[0];
   if (direct) return direct.rate;
   const inv = rates.filter(r => r.from === to && r.to === from).sort((a,b) => b.date.localeCompare(a.date))[0];
-  if (inv) return 1 / inv.rate;
+  if (inv && inv.rate) return 1 / inv.rate;
   return null;
 }
 function apuConvertCurrency(amount, from, to) {

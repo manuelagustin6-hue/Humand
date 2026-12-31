@@ -16,7 +16,7 @@ function renderClientes() {
       return '<div class="empty-state"><i class="fas fa-users"></i><p>No hay clientes registrados</p></div>';
     }
     var rows = list.map(function(c) {
-      var ccc = ventas.filter(function(v) { return v.buyer_client_id === c.id || v.buyer_doc === c.doc_number; }).length;
+      var ccc = ventas.filter(function(v) { return (v.buyer_client_id && v.buyer_client_id === c.id) || (c.doc_number && v.buyer_doc === c.doc_number); }).length;
       return '<tr>' +
         '<td><b>' + c.name + '</b></td>' +
         '<td style="font-size:12px">' + (c.doc_type || '') + ' ' + (c.doc_number || '') + '</td>' +

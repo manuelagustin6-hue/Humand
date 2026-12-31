@@ -59,6 +59,7 @@ ${(typeof _tesCompanyOptions === 'function') ? `<div style="display:flex;align-i
     <option value="">Monedas</option>
     <option value="ARS" ${window._rptTesFilters.currency==='ARS'?'selected':''}>ARS</option>
     <option value="USD" ${window._rptTesFilters.currency==='USD'?'selected':''}>USD</option>
+    <option value="UYU" ${window._rptTesFilters.currency==='UYU'?'selected':''}>UYU</option>
   </select>
 </div>
 

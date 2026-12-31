@@ -96,7 +96,10 @@ function computeStockForPair(materialId, warehouseId, movs) {
     } else if (m.type === 'ajuste') {
       if (m.warehouse_id === warehouseId) {
         qty     = q;
-        avgCost = uc || avgCost;
+        // Un ajuste puede blanquear el costo a 0 (válido): solo conservar el anterior
+        // si no se informó costo en el movimiento.
+        var _ucRaw = parseFloat(m.unit_cost);
+        avgCost = (m.unit_cost != null && m.unit_cost !== '' && !isNaN(_ucRaw)) ? _ucRaw : avgCost;
       }
     }
   });

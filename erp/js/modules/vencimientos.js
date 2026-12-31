@@ -45,12 +45,16 @@ function renderVencimientos() {
 }
 
 function _vencBuild() {
-  var all    = DB.getAll('fiscalCalendar').sort(function(a,b){ return a.due_date.localeCompare(b.due_date); });
+  // .slice() antes de ordenar: getAll devuelve la referencia viva del cache.
+  var all    = DB.getAll('fiscalCalendar').slice().sort(function(a,b){ return (a.due_date||'').localeCompare(b.due_date||''); });
   var today  = todayStr();
   var d30    = _fiscalDateOffset(30);
-  var upcoming = all.filter(function(fc) { return fc.due_date >= today && !fc.dismissed; });
-  var overdue  = all.filter(function(fc) { return fc.due_date < today && !fc.dismissed; });
-  var done     = all.filter(function(fc) { return !!fc.dismissed; });
+  // "Cumplido" (done) ≠ "descartado del panel" (dismissed): un vencimiento impago que
+  // se saca del panel de alertas NO debe figurar como cumplido. La página completa
+  // ignora dismissed (eso es solo un snooze del panel) y separa por done.
+  var upcoming = all.filter(function(fc) { return fc.due_date >= today && !fc.done; });
+  var overdue  = all.filter(function(fc) { return fc.due_date < today && !fc.done; });
+  var done     = all.filter(function(fc) { return !!fc.done; });
 
   function renderSection(title, icon, color, items) {
     if (!items.length) return '';
@@ -188,7 +192,7 @@ function saveFiscalDate(id) {
 }
 
 function fiscalMarkDone(id) {
-  DB.update('fiscalCalendar', id, { dismissed: true });
+  DB.update('fiscalCalendar', id, { done: true });
   toast('Marcado como cumplido', 'success');
   updateNotifBadge();
   renderVencimientos();

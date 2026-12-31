@@ -79,12 +79,14 @@ function buildCertTable(certs, projects) {
     rejected: { color: '#dc2626', bg: '#fee2e2', border: '#fca5a5', label: 'Rechazado' },
   };
 
-  var contracts = DB.getAll('contracts');
+  // Consolidado + aislar por empresa: en vista "Todas", los contratos de la empresa
+  // activa (DB.getAll) no cubren certs de otras razones sociales, y los IDs se repiten.
+  var contracts = (typeof DB.getAllConsolidated === 'function') ? DB.getAllConsolidated('contracts') : DB.getAll('contracts');
   var sorted = certs.slice().sort(function(a,b) { return (b.date||'').localeCompare(a.date||''); });
 
   var rows = sorted.map(function(c, idx) {
     var proj  = projects.find(function(p) { return p.id === c.project_id; });
-    var ctr   = contracts.find(function(x) { return x.id === c.contract_id; });
+    var ctr   = contracts.find(function(x) { return x.id === c.contract_id && ((x._company_id||DB._companyId) === (c._company_id||DB._companyId)); });
     var st    = ST_COLOR[c.status] || ST_COLOR.draft;
     var rowBg = idx % 2 === 0 ? '#ffffff' : '#f8f9fb';
     var ctrCell = ctr

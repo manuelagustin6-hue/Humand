@@ -722,8 +722,8 @@ function printPaymentOrder(id) {
   var ST_BADGE = { draft: 'b-gray', pending: 'b-yellow', paid: 'b-green', cancelled: 'b-red' };
   var ST_LABEL = { draft: 'Borrador', pending: 'Pendiente', paid: 'Pagada', cancelled: 'Cancelada' };
   var METH_LABEL = { transfer: 'Transferencia bancaria', check: 'Cheque', cash: 'Efectivo', other: 'Otro' };
-  var INV_ST = { pending: 'Pendiente', paid: 'Pagada', overdue: 'Vencida' };
-  var INV_BD = { pending: 'b-yellow', paid: 'b-green', overdue: 'b-red' };
+  var INV_ST = { pending: 'Pendiente', paid: 'Pagada', overdue: 'Vencida', partial: 'Parcial' };
+  var INV_BD = { pending: 'b-yellow', paid: 'b-green', overdue: 'b-red', partial: 'b-blue' };
 
   // Facturas aplicadas: use applied_invoices array (or fall back to single supplier_invoice_id)
   var appliedInvs = [];
@@ -739,9 +739,12 @@ function printPaymentOrder(id) {
     var invRows = appliedInvs.map(function(inv) {
       var siLocal = DB.getById('supplierInvoices', inv.id);
       var st = siLocal ? siLocal.status : 'pending';
+      var imputado = (inv.amount != null) ? inv.amount : (inv.total || 0);
+      var partial = (inv.total != null) && (imputado + 0.009 < inv.total);
       return '<tr>' +
         '<td><strong>' + escapeHtml(inv.number) + '</strong></td>' +
-        '<td class="tr num">' + fmtMoney(inv.total) + '</td>' +
+        '<td class="tr num" style="color:#64748b">' + fmtMoney(inv.total) + '</td>' +
+        '<td class="tr num"><strong>' + fmtMoney(imputado) + '</strong>' + (partial ? ' <span style="font-size:9px;color:#2563eb">parcial</span>' : '') + '</td>' +
         '<td><span class="badge ' + (INV_BD[st]||'b-gray') + '">' + (INV_ST[st]||st) + '</span></td>' +
         '</tr>';
     }).join('');
@@ -749,7 +752,7 @@ function printPaymentOrder(id) {
       '<div style="margin-bottom:22px">' +
         '<div class="info-title" style="font-size:9.5px;font-weight:700;color:#94a3b8;text-transform:uppercase;letter-spacing:.14em;margin-bottom:10px">Facturas Aplicadas</div>' +
         '<table>' +
-          '<thead><tr><th>Número de Factura</th><th class="tr">Importe</th><th>Estado</th></tr></thead>' +
+          '<thead><tr><th>Número de Factura</th><th class="tr">Total Factura</th><th class="tr">Imputado</th><th>Estado</th></tr></thead>' +
           '<tbody>' + invRows + '</tbody>' +
         '</table>' +
       '</div>';

@@ -369,7 +369,7 @@ function openMinutaForm(id) {
 
     '<div id="mf-temas" class="tab-content">' +
     '<div class="form-group"><label class="form-label">Temas tratados</label>' +
-    '<textarea class="form-control" id="mf-temas" rows="14" placeholder="1.1 Avance de estructura&#10;    Se verificó que la losa del piso 4 se encuentra al 60% de ejecución...&#10;&#10;1.2 Provisión de materiales&#10;    El proveedor de hormigón informó demora de 3 días...&#10;&#10;1.3 Seguridad e higiene&#10;    ...">' + (m ? m.temas || '' : '') + '</textarea></div>' +
+    '<textarea class="form-control" id="mf-temas-text" rows="14" placeholder="1.1 Avance de estructura&#10;    Se verificó que la losa del piso 4 se encuentra al 60% de ejecución...&#10;&#10;1.2 Provisión de materiales&#10;    El proveedor de hormigón informó demora de 3 días...&#10;&#10;1.3 Seguridad e higiene&#10;    ...">' + (m ? m.temas || '' : '') + '</textarea></div>' +
     '</div>' +
 
     '<div id="mf-acuerdos" class="tab-content">' +
@@ -447,7 +447,7 @@ function saveMinuta(id) {
     lugar:           ((document.getElementById('mf-lugar') || {}).value || '').trim(),
     convocante:      ((document.getElementById('mf-convocante') || {}).value || '').trim(),
     asistentes:      ((document.getElementById('mf-asistentes') || {}).value || '').trim(),
-    temas:           ((document.getElementById('mf-temas') || {}).value || '').trim(),
+    temas:           ((document.getElementById('mf-temas-text') || {}).value || '').trim(),
     acuerdos:        window._minutaAcuerdos.filter(function(a) { return a.descripcion; }),
     proxima_reunion: ((document.getElementById('mf-proxima') || {}).value || '').trim(),
     temas_pendientes:((document.getElementById('mf-pendientes') || {}).value || '').trim(),
