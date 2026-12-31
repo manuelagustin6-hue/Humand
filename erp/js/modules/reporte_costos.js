@@ -85,6 +85,21 @@ function _rptCosDateRange() {
   return { from, to };
 }
 
+// Moneda base del reporte (empresa activa) + conversión: antes se sumaban costos en
+// ARS y facturas en USD crudo.
+function _rcBase() {
+  try { var cs = DB.getAllCompanies(); var a = cs.find(function(c){ return c.id === DB._companyId; }); return (a && a.currency) || (cs[0] && cs[0].currency) || 'ARS'; }
+  catch(e) { return 'ARS'; }
+}
+function _rcToBase(amount, rec, dateField) {
+  if (!amount) return amount || 0;
+  var base = _rcBase();
+  var from = (rec && (rec.currency || rec._company_currency)) || base;
+  if (from === base) return amount;
+  var d = (rec && dateField && rec[dateField]) || (typeof todayStr === 'function' ? todayStr() : '');
+  return (typeof DB.convertCurrency === 'function') ? DB.convertCurrency(amount, from, base, d) : amount;
+}
+
 function _rptCosRefresh() {
   var f = window._rptCosFilters;
   var range = _rptCosDateRange();
@@ -122,9 +137,9 @@ function _rptCosRefresh() {
   var rows = filteredProjects.map(function(p) {
     var pCosts = costs.filter(function(a) { return a.project_id === p.id; });
     var pSI = f.category ? [] : siCosts.filter(function(si) { return si.project_id === p.id && si.status !== 'cancelled'; });
-    var actualTotal = pCosts.reduce(function(s, a) { return s + (a.amount || 0); }, 0);
-    var siTotal = pSI.reduce(function(s, si) { return s + (si.total || 0); }, 0);
-    var budget = p.budget || 0;
+    var actualTotal = pCosts.reduce(function(s, a) { return s + _rcToBase(a.amount || 0, a, 'date'); }, 0);
+    var siTotal = pSI.reduce(function(s, si) { return s + _rcToBase(si.total || 0, si, 'date'); }, 0);
+    var budget = _rcToBase(p.budget || 0, p, 'created_at');
     var totalCost = actualTotal + (f.category ? 0 : siTotal);
     var deviation = budget - totalCost;
     var deviationPct = budget > 0 ? (deviation / budget * 100) : 0;

@@ -1,14 +1,52 @@
 /* ===== REPORTES ===== */
+
+// ── Helpers de ALCANCE (permisos por proyecto) y MONEDA base ──────────────────
+// getAccessibleProjectIds() devuelve null (sin restricción) o la lista de proyectos
+// que el usuario puede ver. Los reportes respetan ese alcance para no filtrar datos
+// de obras ajenas, y convierten los montos a la moneda base de la empresa activa.
+function _repScopeIds() { return (typeof getAccessibleProjectIds === 'function') ? getAccessibleProjectIds() : null; }
+function _repInScope(pid) { var ids = _repScopeIds(); return !ids || (!!pid && ids.indexOf(pid) !== -1); }
+function _repProjects() {
+  var ids = _repScopeIds(); var ps = DB.getAll('projects');
+  return ids ? ps.filter(function(p){ return ids.indexOf(p.id) !== -1; }) : ps;
+}
+function _repData(col, pidField) {
+  var ids = _repScopeIds(); var arr = DB.getAll(col);
+  if (!ids) return arr;
+  pidField = pidField || 'project_id';
+  return arr.filter(function(r){ return _repInScope(r[pidField]); });
+}
+function _repCollections() {
+  var ids = _repScopeIds(); var cols = DB.getAll('collections');
+  if (!ids) return cols;
+  var invInScope = {};
+  DB.getAll('invoices').forEach(function(i){ if (_repInScope(i.project_id)) invInScope[i.id] = true; });
+  return cols.filter(function(c){ return (c.project_id && _repInScope(c.project_id)) || (c.invoice_id && invInScope[c.invoice_id]); });
+}
+function _repCur() {
+  try { var comps = DB.getAllCompanies(); var a = comps.find(function(c){ return c.id === DB._companyId; }); return (a && a.currency) || (comps[0] && comps[0].currency) || 'ARS'; }
+  catch(e) { return 'ARS'; }
+}
+function _repToBase(amount, rec, dateField) {
+  if (!amount) return amount || 0;
+  var base = _repCur();
+  var from = (rec && (rec.currency || rec._company_currency)) || base;
+  if (from === base) return amount;
+  var d = (rec && dateField && rec[dateField]) || (typeof todayStr === 'function' ? todayStr() : '');
+  return (typeof DB.convertCurrency === 'function') ? DB.convertCurrency(amount, from, base, d) : amount;
+}
+
 function renderReportes() {
-  const projects = DB.getAll('projects');
-  const invoices = DB.getAll('invoices');
-  const collections = DB.getAll('collections');
-  const actualCosts = DB.getAll('actualCosts');
-  const totalBilled = invoices.reduce((s, i) => s + (i.total || 0), 0);
-  const totalCollected = collections.reduce((s, c) => s + (c.amount || 0), 0);
-  const totalActual = actualCosts.reduce((s, a) => s + (a.amount || 0), 0);
-  const grossMargin = totalBilled - totalActual;
-  const marginPct = totalBilled > 0 ? (grossMargin / totalBilled * 100) : 0;
+  const projects = _repProjects();
+  const invoices = _repData('invoices');
+  const collections = _repCollections();
+  const actualCosts = _repData('actualCosts');
+  const totalBilled = invoices.reduce((s, i) => s + _repToBase(i.total || 0, i, 'date'), 0);
+  const totalBilledNet = invoices.reduce((s, i) => s + _repToBase(i.subtotal != null ? i.subtotal : (i.total || 0), i, 'date'), 0);
+  const totalCollected = collections.reduce((s, c) => s + _repToBase(c.amount || 0, c, 'date'), 0);
+  const totalActual = actualCosts.reduce((s, a) => s + _repToBase(a.amount || 0, a, 'date'), 0);
+  const grossMargin = totalBilledNet - totalActual;
+  const marginPct = totalBilledNet > 0 ? (grossMargin / totalBilledNet * 100) : 0;
 
   document.getElementById('content').innerHTML = `
 <div class="page-header">
@@ -167,12 +205,12 @@ function exportSumasYSaldos() {
 
 // ---- RESUMEN POR PROYECTO ----
 function renderReporteProyecto() {
-  const projects = DB.getAll('projects');
-  const boqItems = DB.getAll('boqItems');
-  const actualCosts = DB.getAll('actualCosts');
-  const invoices = DB.getAll('invoices');
-  const collections = DB.getAll('collections');
-  const certificates = DB.getAll('certificates');
+  const projects = _repProjects();
+  const boqItems = _repData('boqItems');
+  const actualCosts = _repData('actualCosts');
+  const invoices = _repData('invoices');
+  const collections = _repCollections();
+  const certificates = _repData('certificates');
 
   return `<div class="card">
     <div class="card-header">
@@ -187,14 +225,14 @@ function renderReporteProyecto() {
       </tr></thead>
       <tbody>
         ${projects.map(p => {
-          const boqTotal = boqItems.filter(b=>b.project_id===p.id).reduce((s,b)=>s+(b.total||0),0);
-          const actualTotal = actualCosts.filter(a=>a.project_id===p.id).reduce((s,a)=>s+(a.amount||0),0);
-          const certTotal = certificates.filter(c=>c.project_id===p.id&&c.status==='approved').reduce((s,c)=>s+(c.subtotal||0),0);
-          const invTotal = invoices.filter(i=>i.project_id===p.id).reduce((s,i)=>s+(i.total||0),0);
-          const budget = (p.budget != null ? p.budget : 0) || boqTotal;
+          const boqTotal = boqItems.filter(b=>b.project_id===p.id).reduce((s,b)=>s+_repToBase(b.total||0,b,'date'),0);
+          const actualTotal = actualCosts.filter(a=>a.project_id===p.id).reduce((s,a)=>s+_repToBase(a.amount||0,a,'date'),0);
+          const certTotal = certificates.filter(c=>c.project_id===p.id&&c.status==='approved').reduce((s,c)=>s+_repToBase(c.subtotal||0,c,'date'),0);
+          const invTotal = invoices.filter(i=>i.project_id===p.id).reduce((s,i)=>s+_repToBase(i.total||0,i,'date'),0);
+          const budget = (p.budget != null ? _repToBase(p.budget,p,'created_at') : 0) || boqTotal;
           const deviation = actualTotal - budget;
           const invIds = invoices.filter(i=>i.project_id===p.id).map(i=>i.id);
-          const collected = collections.filter(c=>invIds.includes(c.invoice_id)).reduce((s,c)=>s+(c.amount||0),0);
+          const collected = collections.filter(c=>invIds.includes(c.invoice_id)).reduce((s,c)=>s+_repToBase(c.amount||0,c,'date'),0);
 
           return `<tr>
             <td><strong>${p.name}</strong></td>
@@ -213,25 +251,25 @@ function renderReporteProyecto() {
       </tbody>
       <tfoot><tr class="total-row">
         <td colspan="3"><strong>TOTALES</strong></td>
-        <td class="number-cell text-right"><strong>${fmtMoney(projects.reduce((s,p)=>s+(p.budget||0),0))}</strong></td>
-        <td class="number-cell text-right"><strong>${fmtMoney(actualCosts.reduce((s,a)=>s+a.amount,0))}</strong></td>
+        <td class="number-cell text-right"><strong>${fmtMoney(projects.reduce((s,p)=>s+_repToBase(p.budget||0,p,'created_at'),0))}</strong></td>
+        <td class="number-cell text-right"><strong>${fmtMoney(actualCosts.reduce((s,a)=>s+_repToBase(a.amount||0,a,'date'),0))}</strong></td>
         <td></td>
-        <td class="number-cell text-right"><strong>${fmtMoney(certificates.filter(c=>c.status==='approved').reduce((s,c)=>s+c.subtotal,0))}</strong></td>
-        <td class="number-cell text-right"><strong>${fmtMoney(invoices.reduce((s,i)=>s+i.total,0))}</strong></td>
-        <td class="number-cell text-right"><strong>${fmtMoney(collections.reduce((s,c)=>s+c.amount,0))}</strong></td>
+        <td class="number-cell text-right"><strong>${fmtMoney(certificates.filter(c=>c.status==='approved').reduce((s,c)=>s+_repToBase(c.subtotal||0,c,'date'),0))}</strong></td>
+        <td class="number-cell text-right"><strong>${fmtMoney(invoices.reduce((s,i)=>s+_repToBase(i.total||0,i,'date'),0))}</strong></td>
+        <td class="number-cell text-right"><strong>${fmtMoney(collections.reduce((s,c)=>s+_repToBase(c.amount||0,c,'date'),0))}</strong></td>
       </tr></tfoot>
     </table></div></div></div>`;
 }
 
 // ---- FLUJO PROYECTADO ----
 function renderFlujoCaja() {
-  const projections = DB.getAll('cashflowProjections');
+  const projections = DB.getAll('cashflowProjections').filter(p => _repInScope(p.project_id));
   const txs = DB.getAll('treasuryTx');
-  const projects = DB.getAll('projects');
+  const projects = _repProjects();
 
   const _prob = p => (p.probability != null ? p.probability : 100);
-  const totalIncomeProj = projections.filter(p=>p.type==='income').reduce((s,p)=>s+((p.amount||0)*_prob(p)/100),0);
-  const totalExpenseProj = projections.filter(p=>p.type==='expense').reduce((s,p)=>s+((p.amount||0)*_prob(p)/100),0);
+  const totalIncomeProj = projections.filter(p=>p.type==='income').reduce((s,p)=>s+(_repToBase(p.amount||0,p,'expected_date')*_prob(p)/100),0);
+  const totalExpenseProj = projections.filter(p=>p.type==='expense').reduce((s,p)=>s+(_repToBase(p.amount||0,p,'expected_date')*_prob(p)/100),0);
 
   return `
 <div class="stats-grid" style="grid-template-columns:repeat(3,1fr);margin-bottom:16px">
@@ -261,7 +299,7 @@ function renderFlujoCaja() {
     <tbody>
       ${projections.slice().sort((a,b)=>(a.expected_date||'').localeCompare(b.expected_date||'')).map(p => {
         const proj = projects.find(x=>x.id===p.project_id);
-        const ponderado = (p.amount||0) * (p.probability!=null?p.probability:100) / 100;
+        const ponderado = _repToBase(p.amount||0,p,'expected_date') * (p.probability!=null?p.probability:100) / 100;
         return `<tr>
           <td>${fmtDate(p.expected_date)}</td>
           <td>${statusBadge(p.type)}</td>
@@ -287,7 +325,7 @@ function renderFlujoCaja() {
 function renderFlujoCajaChart() {
   const ctx = document.getElementById('flujo-chart');
   if (!ctx) return;
-  const projections = DB.getAll('cashflowProjections');
+  const projections = DB.getAll('cashflowProjections').filter(p => _repInScope(p.project_id));
 
   // Group by month
   const months = {};
@@ -295,7 +333,7 @@ function renderFlujoCajaChart() {
     const m = p.expected_date?.slice(0,7) || '';
     if (!m) return;
     if (!months[m]) months[m] = { income: 0, expense: 0 };
-    const val = (p.amount||0) * (p.probability!=null?p.probability:100) / 100;
+    const val = _repToBase(p.amount||0,p,'expected_date') * (p.probability!=null?p.probability:100) / 100;
     if (p.type === 'income') months[m].income += val;
     else months[m].expense += val;
   });
@@ -403,13 +441,13 @@ function deleteProjection(id) {
 
 // ---- CERTIFICACIONES REPORT ----
 function renderReporteCertificaciones() {
-  const certs = DB.getAll('certificates');
-  const projects = DB.getAll('projects');
+  const certs = _repData('certificates');
+  const projects = _repProjects();
 
   const byProject = {};
   certs.forEach(c => {
     if (!byProject[c.project_id]) byProject[c.project_id] = { approved: 0, pending: 0, totalCert: 0, totalRet: 0 };
-    if (c.status === 'approved') { byProject[c.project_id].approved++; byProject[c.project_id].totalCert += c.subtotal; byProject[c.project_id].totalRet += c.retention_amount||0; }
+    if (c.status === 'approved') { byProject[c.project_id].approved++; byProject[c.project_id].totalCert += _repToBase(c.subtotal||0,c,'date'); byProject[c.project_id].totalRet += _repToBase(c.retention_amount||0,c,'date'); }
     if (c.status === 'pending') byProject[c.project_id].pending++;
   });
 
@@ -425,10 +463,11 @@ function renderReporteCertificaciones() {
     <tbody>
       ${projects.map(p => {
         const data = byProject[p.id] || { approved:0, pending:0, totalCert:0, totalRet:0 };
-        const pct = p.budget ? Math.min(100, data.totalCert / p.budget * 100) : 0;
+        const _budg = _repToBase(p.budget||0,p,'created_at');
+        const pct = _budg ? Math.min(100, data.totalCert / _budg * 100) : 0;
         return `<tr>
           <td><strong>${p.name}</strong></td>
-          <td>${fmtMoney(p.budget||0)}</td>
+          <td>${fmtMoney(_budg)}</td>
           <td>${data.approved}</td>
           <td>${data.pending}</td>
           <td class="number-cell text-right">${fmtMoney(data.totalCert)}</td>
@@ -445,8 +484,8 @@ function renderReporteCertificaciones() {
 
 // ---- AGING REPORT ----
 function renderReporteAging() {
-  const invoices = DB.getAll('invoices');
-  const collections = DB.getAll('collections');
+  const invoices = _repData('invoices');
+  const collections = _repCollections();
   const today = todayStr();
   const open = invoices.filter(i => ['sent','overdue'].includes(i.status));
 
@@ -459,8 +498,8 @@ function renderReporteAging() {
   ];
 
   open.forEach(inv => {
-    const cobrado = collections.filter(c=>c.invoice_id===inv.id).reduce((s,c)=>s+c.amount,0);
-    const balance = inv.total - cobrado;
+    const cobrado = collections.filter(c=>c.invoice_id===inv.id).reduce((s,c)=>s+_repToBase(c.amount||0,c,'date'),0);
+    const balance = _repToBase(inv.total||0,inv,'date') - cobrado;
     if (balance <= 0) return;
     const days = inv.due_date < today ? daysBetween(inv.due_date, today) : 0;
     const bucket = buckets.find(b => (b.max === null || days <= b.max) && (b.min === null || days >= b.min));
@@ -494,18 +533,18 @@ function renderReporteAging() {
 
 // ---- COMPRAS REPORT ----
 function renderReporteCompras() {
-  const pos = DB.getAll('purchaseOrders');
+  const pos = _repData('purchaseOrders');
   const suppliers = DB.getAll('suppliers');
-  const projects = DB.getAll('projects');
+  const projects = _repProjects();
 
-  const totalPOs = pos.reduce((s,o)=>s+o.total,0);
+  const totalPOs = pos.reduce((s,o)=>s+_repToBase(o.total||0,o,'date'),0);
   const byStatus = {};
-  pos.forEach(o => { byStatus[o.status] = (byStatus[o.status]||0) + o.total; });
+  pos.forEach(o => { byStatus[o.status] = (byStatus[o.status]||0) + _repToBase(o.total||0,o,'date'); });
 
   const bySupplier = {};
   pos.forEach(o => {
     const s = suppliers.find(s=>s.id===o.supplier_id)?.name||'Desconocido';
-    bySupplier[s] = (bySupplier[s]||0) + o.total;
+    bySupplier[s] = (bySupplier[s]||0) + _repToBase(o.total||0,o,'date');
   });
 
   return `
@@ -542,18 +581,18 @@ function renderReporteCompras() {
 
 // ---- RENTABILIDAD REPORT ----
 function renderReporteRentabilidad() {
-  const projects = DB.getAll('projects');
-  const invoices = DB.getAll('invoices');
-  const collections = DB.getAll('collections');
-  const actualCosts = DB.getAll('actualCosts');
+  const projects = _repProjects();
+  const invoices = _repData('invoices');
+  const collections = _repCollections();
+  const actualCosts = _repData('actualCosts');
 
   const rows = projects.map(p => {
     const invs = invoices.filter(i => i.project_id === p.id);
-    const billed = invs.reduce((s, i) => s + (i.total || 0), 0);
+    const billed = invs.reduce((s, i) => s + _repToBase(i.subtotal != null ? i.subtotal : (i.total || 0), i, 'date'), 0);
     const invIds = invs.map(i => i.id);
-    const collected = collections.filter(c => invIds.includes(c.invoice_id)).reduce((s, c) => s + (c.amount || 0), 0);
-    const costs = actualCosts.filter(a => a.project_id === p.id).reduce((s, a) => s + (a.amount || 0), 0);
-    const budget = p.budget || 0;
+    const collected = collections.filter(c => invIds.includes(c.invoice_id)).reduce((s, c) => s + _repToBase(c.amount || 0, c, 'date'), 0);
+    const costs = actualCosts.filter(a => a.project_id === p.id).reduce((s, a) => s + _repToBase(a.amount || 0, a, 'date'), 0);
+    const budget = _repToBase(p.budget || 0, p, 'created_at');
     const margin = billed - costs;
     const marginPct = billed > 0 ? margin / billed * 100 : 0;
     const budgetVar = budget > 0 ? (budget - costs) / budget * 100 : 0;
@@ -654,13 +693,13 @@ function renderReporteRentabilidad() {
 function renderRentabilidadChart() {
   const ctx = document.getElementById('chart-rentabilidad');
   if (!ctx) return;
-  const projects = DB.getAll('projects');
-  const invoices = DB.getAll('invoices');
-  const actualCosts = DB.getAll('actualCosts');
+  const projects = _repProjects();
+  const invoices = _repData('invoices');
+  const actualCosts = _repData('actualCosts');
 
   const data = projects.map(p => {
-    const billed = invoices.filter(i => i.project_id === p.id).reduce((s, i) => s + (i.total || 0), 0);
-    const costs = actualCosts.filter(a => a.project_id === p.id).reduce((s, a) => s + (a.amount || 0), 0);
+    const billed = invoices.filter(i => i.project_id === p.id).reduce((s, i) => s + _repToBase(i.subtotal != null ? i.subtotal : (i.total || 0), i, 'date'), 0);
+    const costs = actualCosts.filter(a => a.project_id === p.id).reduce((s, a) => s + _repToBase(a.amount || 0, a, 'date'), 0);
     return { name: p.name.length > 18 ? p.name.slice(0, 18) + '…' : p.name, pct: billed > 0 ? (billed - costs) / billed * 100 : 0 };
   }).sort((a, b) => b.pct - a.pct);
 
@@ -691,12 +730,12 @@ function renderRentabilidadChart() {
 
 // ---- EXPORT FUNCTIONS ----
 function exportReporteProyecto() {
-  const projects = DB.getAll('projects');
-  const boqItems = DB.getAll('boqItems');
-  const actualCosts = DB.getAll('actualCosts');
-  const invoices = DB.getAll('invoices');
-  const collections = DB.getAll('collections');
-  const certificates = DB.getAll('certificates');
+  const projects = _repProjects();
+  const boqItems = _repData('boqItems');
+  const actualCosts = _repData('actualCosts');
+  const invoices = _repData('invoices');
+  const collections = _repCollections();
+  const certificates = _repData('certificates');
   exportXLSX('reporte_proyectos.xlsx',
     ['Proyecto', 'Cliente', 'Estado', 'Presupuesto', 'Costo Real', 'Desviacion', 'Certificado', 'Facturado', 'Cobrado'],
     projects.map(p => {
@@ -713,8 +752,8 @@ function exportReporteProyecto() {
 }
 
 function exportReporteCertificaciones() {
-  const projects = DB.getAll('projects');
-  const certs = DB.getAll('certificates');
+  const projects = _repProjects();
+  const certs = _repData('certificates');
   const byProject = {};
   certs.forEach(c => {
     if (!byProject[c.project_id]) byProject[c.project_id] = { approved:0, pending:0, totalCert:0, totalRet:0 };
@@ -732,9 +771,9 @@ function exportReporteCertificaciones() {
 }
 
 function exportReporteAging() {
-  const invoices = DB.getAll('invoices');
-  const collections = DB.getAll('collections');
-  const projects = DB.getAll('projects');
+  const invoices = _repData('invoices');
+  const collections = _repCollections();
+  const projects = _repProjects();
   const today = todayStr();
   const open = invoices.filter(i => ['sent','overdue'].includes(i.status));
   exportXLSX('reporte_aging.xlsx',
@@ -750,9 +789,9 @@ function exportReporteAging() {
 }
 
 function exportReporteCompras() {
-  const pos = DB.getAll('purchaseOrders');
+  const pos = _repData('purchaseOrders');
   const suppliers = DB.getAll('suppliers');
-  const projects = DB.getAll('projects');
+  const projects = _repProjects();
   exportXLSX('reporte_compras.xlsx',
     ['OC Numero', 'Proveedor', 'Proyecto', 'Estado', 'Fecha', 'Total'],
     pos.map(o => {
@@ -764,10 +803,10 @@ function exportReporteCompras() {
 }
 
 function exportReporteRentabilidad() {
-  const projects = DB.getAll('projects');
-  const invoices = DB.getAll('invoices');
-  const collections = DB.getAll('collections');
-  const actualCosts = DB.getAll('actualCosts');
+  const projects = _repProjects();
+  const invoices = _repData('invoices');
+  const collections = _repCollections();
+  const actualCosts = _repData('actualCosts');
   exportXLSX('reporte_rentabilidad.xlsx',
     ['Proyecto', 'Cliente', 'Estado', 'Presupuesto', 'Costo Real', 'Var Ppto %', 'Facturado', 'Cobrado', 'Margen $', 'Margen %'],
     projects.map(p => {
