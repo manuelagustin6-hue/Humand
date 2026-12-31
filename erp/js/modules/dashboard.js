@@ -35,18 +35,37 @@ function renderDashboard() {
   const thisMonth = today.slice(0, 7);
   const currentUser = window.APP_STATE && window.APP_STATE.currentUser;
 
-  // ── Obra KPIs ──
-  const totalBudget      = projects.reduce((s, p) => s + (p.budget || 0), 0);
+  // ── Moneda base del tablero (empresa activa; fallback ARS) ──
+  // Las razones sociales pueden operar en ARS/UYU/USD. Para los KPIs de grupo se
+  // convierte cada monto a la moneda base; antes se sumaban monedas distintas.
+  let _dashCur = 'ARS';
+  try {
+    const _comps = (typeof DB.getAllCompanies === 'function') ? DB.getAllCompanies() : [];
+    const _act = _comps.find(c => c.id === DB._companyId);
+    _dashCur = (_act && _act.currency) || (_comps[0] && _comps[0].currency) || 'ARS';
+  } catch(e) {}
+  function _toDash(amount, rec, dateField) {
+    var from = (rec && (rec.currency || rec._company_currency)) || 'ARS';
+    if (!amount || from === _dashCur) return amount || 0;
+    var d = (rec && dateField && rec[dateField]) || today;
+    return (typeof DB.convertCurrency === 'function') ? DB.convertCurrency(amount, from, _dashCur, d) : amount;
+  }
+  const _invNet = i => (i.subtotal != null ? i.subtotal : (i.total || 0));
+
+  // ── Obra KPIs ── (montos de grupo convertidos a _dashCur)
+  const totalBudget      = projects.reduce((s, p) => s + _toDash(p.budget || 0, p, 'created_at'), 0);
   const activeProjects   = projects.filter(p => p.status === 'active').length;
-  const totalBilled      = invoices.reduce((s, i) => s + (i.total || 0), 0);
-  const totalCollected   = collections.reduce((s, c) => s + (c.amount || 0), 0);
+  const totalBilled      = invoices.reduce((s, i) => s + _toDash(i.total || 0, i, 'date'), 0);
+  const totalBilledNet   = invoices.reduce((s, i) => s + _toDash(_invNet(i), i, 'date'), 0);
+  const totalCollected   = collections.reduce((s, c) => s + _toDash(c.amount || 0, c, 'date'), 0);
   const pendingCollection = totalBilled - totalCollected;
-  const totalPOs         = pos.reduce((s, p) => s + (p.total || 0), 0);
+  const totalPOs         = pos.reduce((s, p) => s + _toDash(p.total || 0, p, 'date'), 0);
   const overdueInvoices  = invoices.filter(i => i.status === 'overdue').length;
   const tasksInProgress  = tasks.filter(t => t.status === 'in_progress').length;
-  const totalActual      = actualCosts.reduce((s, a) => s + (a.amount || 0), 0);
-  const grossMargin      = totalBilled - totalActual;
-  const marginPct        = totalBilled > 0 ? (grossMargin / totalBilled * 100) : 0;
+  const totalActual      = actualCosts.reduce((s, a) => s + _toDash(a.amount || 0, a, 'date'), 0);
+  // Margen bruto sobre NETO facturado (sin IVA) vs costos reales (netos).
+  const grossMargin      = totalBilledNet - totalActual;
+  const marginPct        = totalBilledNet > 0 ? (grossMargin / totalBilledNet * 100) : 0;
 
   // ── Tesorería KPIs ──
   function _accBalance(acc) {
@@ -59,9 +78,12 @@ function renderDashboard() {
   const accWithBal = bankAccounts.map(a => ({ ...a, bal: _accBalance(a) }));
   const totalARS = accWithBal.filter(a => (a.currency||'ARS')==='ARS').reduce((s,a)=>s+a.bal,0);
   const totalUSD = accWithBal.filter(a => a.currency==='USD').reduce((s,a)=>s+a.bal,0);
+  const totalUYU = accWithBal.filter(a => a.currency==='UYU').reduce((s,a)=>s+a.bal,0);
+  const nUYU     = accWithBal.filter(a => a.currency==='UYU').length;
   const poThisMonth = paymentOrders.filter(po => po.date && po.date.startsWith(thisMonth));
-  const paidThisMonth = poThisMonth.reduce((s,po) => s+(po.total||0),0);
-  const pendingPO = paymentOrders.filter(po => po.status === 'pending').reduce((s,po)=>s+(po.total||0),0);
+  // OP de distintas razones sociales → convertir a la moneda base del tablero.
+  const paidThisMonth = poThisMonth.reduce((s,po) => s + _toDash(po.total||0, po, 'date'),0);
+  const pendingPO = paymentOrders.filter(po => po.status === 'pending').reduce((s,po)=>s + _toDash(po.total||0, po, 'date'),0);
 
   // ── Vencimientos próximos (≤7 días) ──
   const in7 = new Date(); in7.setDate(in7.getDate()+7);
@@ -181,6 +203,7 @@ function renderDashboard() {
 <div class="kpi-grid" style="grid-template-columns:repeat(4,1fr)">
   ${kpi({ ico:'green', fa:'fa-university', num: fmtMoneyK(totalARS), lbl:'Saldo Total ARS', nav:'cuentas_banco', tag: accWithBal.filter(a=>(a.currency||'ARS')==='ARS').length + ' cuenta(s)' })}
   ${kpi({ ico:'cyan', fa:'fa-dollar-sign', num: 'US$ ' + fmtNum(Math.round(totalUSD)), lbl:'Saldo Total USD', nav:'cuentas_banco', tag: accWithBal.filter(a=>a.currency==='USD').length + ' cuenta(s)' })}
+  ${nUYU ? kpi({ ico:'purple', fa:'fa-money-bill-wave', num: '$U ' + fmtNum(Math.round(totalUYU)), lbl:'Saldo Total UYU', nav:'cuentas_banco', tag: nUYU + ' cuenta(s)' }) : ''}
   ${kpi({ ico:'red', fa:'fa-file-invoice', num: fmtMoneyK(paidThisMonth), lbl:'Pagado Este Mes', nav:'ordenes_pago', tag: poThisMonth.length + ' órdenes de pago', tagDir:'down' })}
   ${kpi({ ico: pendingPO > 0 ? 'yellow' : 'green', fa:'fa-hourglass-half', num: fmtMoneyK(pendingPO), lbl:'OP Pendientes', nav:'ordenes_pago',
       tag: pendingPO > 0 ? (paymentOrders.filter(po=>po.status==='pending').length + ' sin aprobar') : 'Al día', tagDir: pendingPO > 0 ? 'down' : 'up' })}

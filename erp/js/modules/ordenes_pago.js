@@ -233,12 +233,20 @@ function openPaymentOrderForm(id = null, prefillSIId = null) {
   const projects = DB.getAll('projects');
   const accounts = DB.getAll('bankAccounts');
   const retentions = DB.getAll('retentions').filter(r => r.active && r.applies_to === 'payment');
-  const nextNum = `OP-${new Date().getFullYear()}-${String(DB.getAll('paymentOrders').length + 1).padStart(3,'0')}`;
+  const _yrPO = new Date().getFullYear();
+  const nextNum = `OP-${_yrPO}-${String(nextDocSeq(DB.getAll('paymentOrders'),'number','OP-'+_yrPO)).padStart(3,'0')}`;
 
-  // Track which invoices are already applied (for checkbox pre-selection)
+  // Track which invoices are already applied (checkbox pre-selection) y el importe
+  // imputado a cada una (imputación parcial).
+  window._poEditingId = id || null;
   window._poEditApplied = [];
+  window._poAppliedAmt = {};
   if (o && o.applied_invoices && o.applied_invoices.length) {
-    window._poEditApplied = o.applied_invoices.map(function(x) { return typeof x === 'string' ? x : x.id; });
+    o.applied_invoices.forEach(function(x) {
+      var _id = (typeof x === 'string') ? x : x.id;
+      window._poEditApplied.push(_id);
+      if (x && typeof x === 'object' && x.amount != null) window._poAppliedAmt[_id] = x.amount;
+    });
   } else if (o && o.supplier_invoice_id) {
     window._poEditApplied = [o.supplier_invoice_id];
   }
@@ -362,17 +370,85 @@ function reloadPOInvoiceSelect(supplierId) {
     return;
   }
   var existing = window._poEditApplied || [];
-  var stLabel = { pending: 'Pendiente', paid: 'Pagada', overdue: 'Vencida' };
-  var stBadge = { pending: 'badge-yellow', paid: 'badge-green', overdue: 'badge-red' };
+  var amtMap = window._poAppliedAmt || {};
+  var editingId = window._poEditingId || null;
+  var stLabel = { pending: 'Pendiente', paid: 'Pagada', overdue: 'Vencida', partial: 'Parcial' };
+  var stBadge = { pending: 'badge-yellow', paid: 'badge-green', overdue: 'badge-red', partial: 'badge-blue' };
   wrap.innerHTML = filtered.map(function(si) {
-    var checked = existing.indexOf(si.id) !== -1 ? 'checked' : '';
-    return '<label style="display:flex;align-items:center;gap:10px;padding:8px 12px;border-bottom:1px solid var(--border-light);cursor:pointer" onclick="prefillPOFromInvoiceCB()">' +
-      '<input type="checkbox" name="op-inv-cb" value="' + si.id + '" ' + checked + '>' +
+    var isChk = existing.indexOf(si.id) !== -1;
+    var outstanding = _poInvoiceOutstanding(si, editingId);
+    var amt = (amtMap[si.id] != null) ? amtMap[si.id] : outstanding;
+    return '<div style="display:flex;align-items:center;gap:10px;padding:8px 12px;border-bottom:1px solid var(--border-light)">' +
+      '<input type="checkbox" name="op-inv-cb" value="' + si.id + '" ' + (isChk?'checked':'') + ' onchange="_poInvCbChange(this)">' +
       '<span style="flex:1;font-weight:600;font-size:13px">' + escapeHtml(si.number) + '</span>' +
-      '<span style="color:var(--primary);font-variant-numeric:tabular-nums;font-size:13px">' + fmtMoney(si.total) + '</span>' +
+      '<span style="font-size:11px;color:var(--text-muted);white-space:nowrap">saldo ' + fmtMoney(outstanding) + '</span>' +
+      '<input class="form-control" type="text" inputmode="decimal" name="op-inv-amt" data-inv="' + si.id + '" title="Importe a imputar a esta factura" style="width:118px;font-size:12px;text-align:right" value="' + (isChk ? numFmt(amt) : '') + '" ' + (isChk?'':'disabled') + ' onblur="this.value=numFmt(numParse(this.value))" oninput="recalcPOGrossFromApplied()">' +
       '<span class="badge ' + (stBadge[si.status]||'badge-gray') + '" style="font-size:10px">' + (stLabel[si.status]||si.status) + '</span>' +
-      '</label>';
+      '</div>';
   }).join('');
+  recalcPOGrossFromApplied();
+}
+
+// Suma imputada a una factura por las OP PAGADAS (opcionalmente excluyendo una OP).
+function _poAppliedToInvoice(invId, excludeOPId) {
+  return DB.getAll('paymentOrders').reduce(function(s, po) {
+    if (excludeOPId && po.id === excludeOPId) return s;
+    if (po.status !== 'paid') return s;
+    (po.applied_invoices || []).forEach(function(a) {
+      if (a && a.id === invId) s += (a.amount != null ? a.amount : (a.total || 0));
+    });
+    return s;
+  }, 0);
+}
+// Saldo pendiente de una factura = total − lo ya imputado por OP pagadas.
+function _poInvoiceOutstanding(si, excludeOPId) {
+  return Math.max(0, (si.total || 0) - _poAppliedToInvoice(si.id, excludeOPId));
+}
+// Recalcula el estado de una factura según lo imputado por las OP pagadas.
+function _poRefreshInvoiceStatus(invId) {
+  var si = DB.getById('supplierInvoices', invId);
+  if (!si) return;
+  var applied = _poAppliedToInvoice(invId, null);
+  var total = si.total || 0;
+  var status = (total > 0 && applied + 0.009 >= total) ? 'paid' : (applied > 0 ? 'partial' : 'pending');
+  DB.update('supplierInvoices', invId, { status: status, paid_amount: Math.round(applied * 100) / 100 });
+}
+// Habilita/deshabilita el importe de una factura según su checkbox.
+function _poInvCbChange(cb) {
+  var amtEl = document.querySelector('#op-inv-wrap input[name="op-inv-amt"][data-inv="' + cb.value + '"]');
+  if (amtEl) {
+    if (cb.checked) {
+      amtEl.disabled = false;
+      if (!numParse(amtEl.value)) {
+        var si = DB.getById('supplierInvoices', cb.value);
+        amtEl.value = numFmt(si ? _poInvoiceOutstanding(si, window._poEditingId || null) : 0);
+      }
+    } else { amtEl.disabled = true; amtEl.value = ''; }
+  }
+  recalcPOGrossFromApplied();
+  _poPrefillConcept();
+}
+// El bruto de la OP = suma de lo imputado a cada factura seleccionada.
+function recalcPOGrossFromApplied() {
+  var checked = Array.from(document.querySelectorAll('#op-inv-wrap input[name="op-inv-cb"]:checked'));
+  if (!checked.length) return;
+  var total = checked.reduce(function(s, cb) {
+    var amtEl = document.querySelector('#op-inv-wrap input[name="op-inv-amt"][data-inv="' + cb.value + '"]');
+    return s + (amtEl ? numParse(amtEl.value) : 0);
+  }, 0);
+  var grossEl = document.getElementById('op-gross');
+  if (grossEl) { grossEl.value = numFmt(total); if (typeof recalcPORetentions === 'function') recalcPORetentions(); }
+}
+// Prefill de concepto/proyecto a partir de las facturas seleccionadas.
+function _poPrefillConcept() {
+  var checked = Array.from(document.querySelectorAll('#op-inv-wrap input[name="op-inv-cb"]:checked'));
+  if (!checked.length) return;
+  var firstSI = DB.getById('supplierInvoices', checked[0].value);
+  if (!firstSI) return;
+  var conceptEl = document.getElementById('op-concept');
+  var projEl = document.getElementById('op-project');
+  if (conceptEl && !conceptEl.value) conceptEl.value = checked.length === 1 ? 'Pago factura ' + firstSI.number : 'Pago facturas (' + checked.length + ')';
+  if (projEl && firstSI.project_id && !projEl.value) projEl.value = firstSI.project_id;
 }
 
 function prefillPOFromInvoiceCB() {
@@ -487,12 +563,18 @@ function savePaymentOrder(id) {
   const totalRet = retentions.reduce((s,r) => s + (r.amount || 0), 0);
   const netGravado = _ret.net;
 
-  // Collect applied invoices from checkboxes
+  // Collect applied invoices from checkboxes, con el importe imputado a cada una.
   const appliedInvCBs = Array.from(document.querySelectorAll('#op-inv-wrap input[name="op-inv-cb"]:checked'));
   const appliedInvoices = appliedInvCBs.map(function(cb) {
     var si = DB.getById('supplierInvoices', cb.value);
-    return si ? { id: si.id, number: si.number, total: si.total } : null;
+    if (!si) return null;
+    var amtEl = document.querySelector('#op-inv-wrap input[name="op-inv-amt"][data-inv="' + cb.value + '"]');
+    var amt = amtEl ? numParse(amtEl.value) : (si.total || 0);
+    return { id: si.id, number: si.number, total: si.total, amount: amt };
   }).filter(Boolean);
+  const appliedSum = appliedInvoices.reduce(function(s, a) { return s + (a.amount || 0); }, 0);
+  // Si hay facturas imputadas, el bruto de la OP es la suma de lo aplicado a cada una.
+  const grossEff = appliedInvoices.length ? appliedSum : gross;
 
   // Collect payment methods from rows
   const pmRows = Array.from(document.querySelectorAll('#op-methods .pm-row'));
@@ -516,11 +598,11 @@ function savePaymentOrder(id) {
     applied_invoices: appliedInvoices,
     payment_methods: paymentMethods,
     concept,
-    gross_amount: gross,
+    gross_amount: grossEff,
     net_gravado: netGravado,
     retentions,
     total_retentions: totalRet,
-    net_amount: gross - totalRet,
+    net_amount: grossEff - totalRet,
     status: document.getElementById('op-status').value,
     notes: document.getElementById('op-notes').value.trim(),
   };
@@ -552,11 +634,12 @@ function markPOPaid(id) {
     return;
   }
   DB.update('paymentOrders', id, { status: 'paid' });
-  // Mark all applied invoices as paid
+  // Recalcular el estado de cada factura según lo imputado por TODAS las OP pagadas
+  // (esta OP ya quedó 'paid' arriba): pagada si queda cubierta, parcial si no.
   if (o.applied_invoices && o.applied_invoices.length) {
-    o.applied_invoices.forEach(function(inv) { DB.update('supplierInvoices', inv.id, { status: 'paid' }); });
+    o.applied_invoices.forEach(function(inv) { _poRefreshInvoiceStatus(inv.id); });
   } else if (o.supplier_invoice_id) {
-    DB.update('supplierInvoices', o.supplier_invoice_id, { status: 'paid' });
+    _poRefreshInvoiceStatus(o.supplier_invoice_id);
   }
   // Impacto en Tesorería: egreso por el NETO pagado (las retenciones se retienen,
   // no salen del banco al proveedor). Se genera sólo si hay cuenta bancaria asignada.
@@ -607,17 +690,20 @@ function deletePaymentOrder(id) {
       .forEach(function(t) { DB.remove('treasuryTx', t.id); });
     // Si la OP estaba pagada: revertir el asiento automático y devolver las facturas
     // aplicadas a pendiente (si no, quedaba un asiento huérfano y facturas en "paid").
+    var _invIds = [];
     if (o && o.status === 'paid') {
       var _ref = o.number || o.id;
       DB.getAll('journalEntries').filter(function(e) {
         return e.auto_generated && e.operation_type === 'orden_pago' && e.reference === _ref;
       }).forEach(function(e) { DB.remove('journalEntries', e.id); });
-      var _invIds = (o.applied_invoices && o.applied_invoices.length)
+      _invIds = (o.applied_invoices && o.applied_invoices.length)
         ? o.applied_invoices.map(function(x) { return x.id; })
         : (o.supplier_invoice_id ? [o.supplier_invoice_id] : []);
-      _invIds.forEach(function(invId) { DB.update('supplierInvoices', invId, { status: 'pending' }); });
     }
     DB.remove('paymentOrders', id);
+    // Ya sin esta OP, recalcular el estado de sus facturas contra las OP pagadas
+    // restantes (puede seguir cubierta por otra OP, o volver a parcial/pendiente).
+    _invIds.forEach(function(invId) { _poRefreshInvoiceStatus(invId); });
     toast('Orden eliminada', 'warning');
     renderOrdenesPago();
   });

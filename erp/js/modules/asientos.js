@@ -267,6 +267,15 @@ function ajEditType(typeId) {
       '<div class="form-group">' +
         '<label>Cuenta Percepciones IIBB / Sel. Ingresos</label>' +
         '<select id="aj-perc-iibb-account" class="form-control">' + taxAoHtml + '</select>' +
+      '</div>' +
+      '<div class="form-group">' +
+        '<label>Cuenta Impuesto de Sellos</label>' +
+        '<select id="aj-sellos-account" class="form-control">' + taxAoHtml + '</select>' +
+      '</div>' +
+      '<div class="form-group">' +
+        '<label>Cuenta Otros Impuestos</label>' +
+        '<select id="aj-otros-account" class="form-control">' + taxAoHtml + '</select>' +
+        '<small style="color:var(--text-muted);font-size:11px">Sellos y otros impuestos integran el total de la factura. Si no se mapea una cuenta, se imputan a una cuenta de impuestos por defecto para que el pasivo a Proveedores cuadre con el total.</small>' +
       '</div>';
   }
 
@@ -296,6 +305,14 @@ function ajEditType(typeId) {
     if (cfg.perc_iibb_account) {
       var s4 = document.getElementById('aj-perc-iibb-account');
       if (s4) s4.value = cfg.perc_iibb_account;
+    }
+    if (cfg.sellos_account) {
+      var s5 = document.getElementById('aj-sellos-account');
+      if (s5) s5.value = cfg.sellos_account;
+    }
+    if (cfg.otros_imp_account) {
+      var s6 = document.getElementById('aj-otros-account');
+      if (s6) s6.value = cfg.otros_imp_account;
     }
   }, 50);
 }
@@ -338,6 +355,12 @@ function ajSaveEdit(typeId) {
     configData.perc_iva_account_name = (pIvaEl  && pIvaEl.selectedIndex  >= 0) ? (pIvaEl.options[pIvaEl.selectedIndex].getAttribute('data-name')   || '') : '';
     configData.perc_iibb_account     = pIibbEl ? pIibbEl.value : '';
     configData.perc_iibb_account_name= (pIibbEl && pIibbEl.selectedIndex >= 0) ? (pIibbEl.options[pIibbEl.selectedIndex].getAttribute('data-name') || '') : '';
+    var selEl = document.getElementById('aj-sellos-account');
+    var otrEl = document.getElementById('aj-otros-account');
+    configData.sellos_account      = selEl ? selEl.value : '';
+    configData.sellos_account_name = (selEl && selEl.selectedIndex >= 0) ? (selEl.options[selEl.selectedIndex].getAttribute('data-name') || '') : '';
+    configData.otros_imp_account      = otrEl ? otrEl.value : '';
+    configData.otros_imp_account_name = (otrEl && otrEl.selectedIndex >= 0) ? (otrEl.options[otrEl.selectedIndex].getAttribute('data-name') || '') : '';
   }
   ajSaveConfig(typeId, configData);
   closeModal();
@@ -474,6 +497,28 @@ function autoJournalEntryFromImputacion(operationTypeId, imputacion, neto, total
           description: concept
         });
       }
+    }
+    // Sellos y otros impuestos que integran el total de la factura. La cuenta es
+    // parametrizable (Asientos Automáticos); si no se mapea, se usa una cuenta de
+    // impuestos por defecto para que la contrapartida (Proveedores) cuadre con el total.
+    var _impDef = { code: '5.1.4.20', name: 'Impuestos' };
+    if (taxes.sellos) {
+      lines.push({
+        account_code: cfg.sellos_account || _impDef.code,
+        account_name: cfg.sellos_account ? (cfg.sellos_account_name || cfg.sellos_account) : _impDef.name,
+        debit:  isDebit ? 0 : taxes.sellos,
+        credit: isDebit ? taxes.sellos : 0,
+        description: concept
+      });
+    }
+    if (taxes.otros) {
+      lines.push({
+        account_code: cfg.otros_imp_account || _impDef.code,
+        account_name: cfg.otros_imp_account ? (cfg.otros_imp_account_name || cfg.otros_imp_account) : _impDef.name,
+        debit:  isDebit ? 0 : taxes.otros,
+        credit: isDebit ? taxes.otros : 0,
+        description: concept
+      });
     }
     // Counter line = configured AP/AR account. Debe igualar EXACTAMENTE la suma de
     // las líneas realmente contabilizadas (neto + impuestos cuyas cuentas están
