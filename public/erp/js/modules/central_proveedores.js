@@ -263,15 +263,39 @@ async function cpDoReject(id) {
 }
 
 /* ---- VISTA ---- */
+// Bloqueo automático de pagos: un cambio BANCARIO pendiente de alto riesgo (incluido el
+// que llega del portal del proveedor, que no toca la ficha) bloquea los pagos hasta
+// aprobarlo. Se ejecuta FUERA del render (antes de pintar y tras cargar datos) para no
+// escribir en medio del dibujado ni provocar bucles de re-render. Solo actúa sobre
+// proveedores aún no bloqueados y devuelve si cambió algo.
+function cpReconcileBlocks() {
+  var pending = cpAllRequests().filter(function(r) { return r.status === 'pending'; });
+  var suppliers = (typeof DB.getAllConsolidated === 'function') ? DB.getAllConsolidated('suppliers') : DB.getAll('suppliers');
+  var supById = {}; suppliers.forEach(function(s) { if (!supById[s.id]) supById[s.id] = s; });
+  var changed = false;
+  pending.forEach(function(cr) {
+    if (cr.risk === 'high') {
+      var s = supById[cr.supplier_id];
+      if (s && !s.payment_blocked) { cpFlagSupplier(cr.supplier_id, { payment_blocked: true, review_status: 'under_review' }); changed = true; }
+    }
+  });
+  return changed;
+}
+
 function renderCentralProveedores() {
   // Asegurar que TODAS las razones sociales estén bajadas antes de contar/listar
   // (si no, el total de proveedores aparece incompleto y "crece" en cada recarga).
   if (typeof DB.ensureAllCompaniesLoaded === 'function' && !window._cpLoadedAll) {
     window._cpLoadedAll = true;
     DB.ensureAllCompaniesLoaded().then(function() {
+      cpReconcileBlocks();
       try { if (window.APP_STATE && window.APP_STATE.currentModule === 'central_prov') renderCentralProveedores(); } catch(e) {}
     });
   }
+  // Reconciliar bloqueos ANTES de leer datos para pintar (ya no se escribe en medio
+  // del render ni se dispara un re-render diferido). Si algo cambió, lo que leemos
+  // abajo ya refleja los flags nuevos.
+  cpReconcileBlocks();
   var reqs = cpAllRequests();
   window._cpReqById = {}; reqs.forEach(function(r) { window._cpReqById[r.id] = r; });
   var pending = reqs.filter(function(r) { return r.status === 'pending'; });
@@ -279,14 +303,6 @@ function renderCentralProveedores() {
   // dedupe proveedores por id (aparecen en varias empresas)
   var supById = {}; suppliers.forEach(function(s) { if (!supById[s.id]) supById[s.id] = s; });
   var supArr = Object.keys(supById).map(function(k) { return supById[k]; });
-  // Bloqueo automático: un cambio BANCARIO pendiente (incluido el que llega del portal)
-  // bloquea los pagos del proveedor hasta aprobarlo. El portal no toca la ficha, así
-  // que reconciliamos acá. Solo actúa sobre proveedores aún no bloqueados.
-  var _reblocked = false;
-  pending.forEach(function(cr) {
-    if (cr.risk === 'high') { var s = supById[cr.supplier_id]; if (s && !s.payment_blocked) { cpFlagSupplier(cr.supplier_id, { payment_blocked: true, review_status: 'under_review' }); _reblocked = true; } }
-  });
-  if (_reblocked && !window._cpReblockGuard) { window._cpReblockGuard = true; setTimeout(function(){ window._cpReblockGuard = false; try { if (window.APP_STATE && window.APP_STATE.currentModule === 'central_prov') renderCentralProveedores(); } catch(e){} }, 50); }
   var blocked = supArr.filter(function(s) { return s.payment_blocked; });
   var review = supArr.filter(function(s) { return s.review_status === 'under_review'; });
 

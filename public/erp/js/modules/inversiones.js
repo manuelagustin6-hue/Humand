@@ -27,10 +27,16 @@ function renderInversiones() {
   const vencidas  = all.filter(i => i.status === 'vencido');
   const totalARS  = activas.filter(i => (i.currency||'ARS') === 'ARS').reduce((s,i) => s + (i.principal||0), 0);
   const totalUSD  = activas.filter(i => i.currency === 'USD').reduce((s,i) => s + (i.principal||0), 0);
-  const rendEsp   = activas.reduce((s,i) => s + _invExpReturn(i), 0);
+  // Rendimiento esperado: cada inversión en su moneda → convertir a la base de la
+  // empresa activa (antes se sumaban ARS+USD crudo en un número sin sentido).
+  let _invBase = 'ARS';
+  try { const _cs = DB.getAllCompanies(); const _a = _cs.find(c => c.id === DB._companyId); _invBase = (_a && _a.currency) || (_cs[0] && _cs[0].currency) || 'ARS'; } catch(e) {}
+  const rendEsp   = activas.reduce((s,i) => s + ((typeof DB.convertCurrency === 'function') ? DB.convertCurrency(_invExpReturn(i), i.currency||'ARS', _invBase, today) : _invExpReturn(i)), 0);
   const in7       = new Date(); in7.setDate(in7.getDate() + 7);
   const in7str    = in7.toISOString().slice(0, 10);
-  const proxVenc  = activas.filter(i => i.maturity_date && i.maturity_date <= in7str).length;
+  // "Vencen pronto": activas con vencimiento entre hoy y +7 días (no las ya vencidas,
+  // que se cuentan aparte en `vencidas`).
+  const proxVenc  = activas.filter(i => i.maturity_date && i.maturity_date >= today && i.maturity_date <= in7str).length;
 
   document.getElementById('content').innerHTML = `
 <div class="page-header">

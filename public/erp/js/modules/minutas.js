@@ -489,8 +489,8 @@ function viewMinuta(id) {
         var statusLabel = { pending: 'Pendiente', in_progress: 'En curso', done: 'Cumplido' }[a.status] || 'Pendiente';
         var statusColor = { pending: '#f59e0b', in_progress: '#3b82f6', done: '#10b981' }[a.status] || '#f59e0b';
         return '<tr><td style="padding:5px 6px;border:1px solid #e2e8f0">' + (i+1) + '</td>' +
-          '<td style="padding:5px 6px;border:1px solid #e2e8f0">' + (a.descripcion || '') + '</td>' +
-          '<td style="padding:5px 6px;border:1px solid #e2e8f0">' + (a.responsable || '') + '</td>' +
+          '<td style="padding:5px 6px;border:1px solid #e2e8f0">' + escapeHtml(a.descripcion || '') + '</td>' +
+          '<td style="padding:5px 6px;border:1px solid #e2e8f0">' + escapeHtml(a.responsable || '') + '</td>' +
           '<td style="padding:5px 6px;border:1px solid #e2e8f0">' + (a.fecha_limite ? fmtDate(a.fecha_limite) : '—') + '</td>' +
           '<td style="padding:5px 6px;border:1px solid #e2e8f0"><span style="color:' + statusColor + ';font-weight:600">' + statusLabel + '</span></td>' +
           '</tr>';
@@ -498,19 +498,19 @@ function viewMinuta(id) {
       '</tbody></table>'
     : '<p style="color:var(--text-muted);font-style:italic">Sin acuerdos registrados</p>';
 
-  openModal('Minuta: ' + (m.numero || '') + ' — ' + (m.title || ''), `
+  openModal('Minuta: ' + escapeHtml(m.numero || '') + ' — ' + escapeHtml(m.title || ''), `
 <div style="font-family:inherit;font-size:13px;line-height:1.6">
   <div style="background:var(--bg);border-radius:8px;padding:14px;margin-bottom:16px;display:grid;grid-template-columns:1fr 1fr;gap:8px">
-    <div><strong>Proyecto:</strong> ${proj ? proj.name : '—'}</div>
+    <div><strong>Proyecto:</strong> ${proj ? escapeHtml(proj.name) : '—'}</div>
     <div><strong>Fecha:</strong> ${fmtDate(m.date)}</div>
-    <div><strong>Lugar:</strong> ${m.lugar || '—'}</div>
-    <div><strong>Convocante:</strong> ${m.convocante || '—'}</div>
+    <div><strong>Lugar:</strong> ${escapeHtml(m.lugar || '—')}</div>
+    <div><strong>Convocante:</strong> ${escapeHtml(m.convocante || '—')}</div>
   </div>
-  ${m.asistentes ? `<div style="margin-bottom:12px"><strong>Participantes:</strong><div style="white-space:pre-line;color:var(--text-muted);font-size:12px;margin-top:4px">${m.asistentes}</div></div>` : ''}
-  ${m.temas ? `<div style="margin-bottom:12px"><strong>Temas tratados:</strong><div style="white-space:pre-line;font-size:12px;background:var(--bg);padding:10px;border-radius:6px;margin-top:4px">${m.temas}</div></div>` : ''}
+  ${m.asistentes ? `<div style="margin-bottom:12px"><strong>Participantes:</strong><div style="white-space:pre-line;color:var(--text-muted);font-size:12px;margin-top:4px">${escapeHtml(m.asistentes)}</div></div>` : ''}
+  ${m.temas ? `<div style="margin-bottom:12px"><strong>Temas tratados:</strong><div style="white-space:pre-line;font-size:12px;background:var(--bg);padding:10px;border-radius:6px;margin-top:4px">${escapeHtml(m.temas)}</div></div>` : ''}
   <div style="margin-bottom:12px"><strong>Acuerdos y compromisos:</strong><div style="margin-top:6px">${acuerdosHtml}</div></div>
-  ${m.proxima_reunion ? `<div style="margin-bottom:8px"><strong>Próxima reunión:</strong> ${m.proxima_reunion}</div>` : ''}
-  ${m.temas_pendientes ? `<div><strong>Temas pendientes:</strong><div style="color:var(--text-muted);font-size:12px">${m.temas_pendientes}</div></div>` : ''}
+  ${m.proxima_reunion ? `<div style="margin-bottom:8px"><strong>Próxima reunión:</strong> ${escapeHtml(m.proxima_reunion)}</div>` : ''}
+  ${m.temas_pendientes ? `<div><strong>Temas pendientes:</strong><div style="color:var(--text-muted);font-size:12px">${escapeHtml(m.temas_pendientes)}</div></div>` : ''}
 </div>
 `, 'modal-lg', `
 <button class="btn btn-secondary" onclick="closeModal()">Cerrar</button>
@@ -526,7 +526,7 @@ function printMinuta(id) {
   var win = window.open('', '_blank');
   var acuerdosRows = (m.acuerdos || []).map(function(a, i) {
     var statusLabel = { pending: 'Pendiente', in_progress: 'En curso', done: 'Cumplido' }[a.status] || 'Pendiente';
-    return '<tr><td>' + (i+1) + '</td><td>' + (a.descripcion || '') + '</td><td>' + (a.responsable || '') + '</td><td>' + (a.fecha_limite ? a.fecha_limite : '—') + '</td><td>' + statusLabel + '</td></tr>';
+    return '<tr><td>' + (i+1) + '</td><td>' + escapeHtml(a.descripcion || '') + '</td><td>' + escapeHtml(a.responsable || '') + '</td><td>' + (a.fecha_limite ? escapeHtml(a.fecha_limite) : '—') + '</td><td>' + statusLabel + '</td></tr>';
   }).join('');
 
   win.document.write('<!DOCTYPE html><html><head><meta charset="UTF-8"><title>Minuta ' + (m.numero || '') + '</title>' +
@@ -538,23 +538,23 @@ function printMinuta(id) {
     'td{font-size:11px}h3{font-size:13px;margin:14px 0 6px;border-bottom:1px solid #ddd;padding-bottom:4px}' +
     '.sig{display:grid;grid-template-columns:1fr 1fr;gap:40px;margin-top:40px}' +
     '.sig-box{border-top:1px solid #000;padding-top:6px;font-size:11px}</style></head><body>' +
-    '<h1>MINUTA DE REUNIÓN N° ' + (m.numero || '') + '</h1>' +
+    '<h1>MINUTA DE REUNIÓN N° ' + escapeHtml(m.numero || '') + '</h1>' +
     '<div class="header">' +
-    '<span><strong>Proyecto:</strong> ' + (proj ? proj.name : '—') + '</span>' +
-    '<span><strong>Fecha:</strong> ' + (m.date || '—') + '</span>' +
-    '<span><strong>Lugar / Canal:</strong> ' + (m.lugar || '—') + '</span>' +
-    '<span><strong>Convocante:</strong> ' + (m.convocante || '—') + '</span>' +
+    '<span><strong>Proyecto:</strong> ' + (proj ? escapeHtml(proj.name) : '—') + '</span>' +
+    '<span><strong>Fecha:</strong> ' + escapeHtml(m.date || '—') + '</span>' +
+    '<span><strong>Lugar / Canal:</strong> ' + escapeHtml(m.lugar || '—') + '</span>' +
+    '<span><strong>Convocante:</strong> ' + escapeHtml(m.convocante || '—') + '</span>' +
     '</div>' +
-    '<h3>PARTICIPANTES</h3><p style="white-space:pre-line;font-size:11px">' + (m.asistentes || '—') + '</p>' +
-    '<h3>TEMAS TRATADOS</h3><p style="white-space:pre-line;font-size:11px">' + (m.temas || '—') + '</p>' +
+    '<h3>PARTICIPANTES</h3><p style="white-space:pre-line;font-size:11px">' + escapeHtml(m.asistentes || '—') + '</p>' +
+    '<h3>TEMAS TRATADOS</h3><p style="white-space:pre-line;font-size:11px">' + escapeHtml(m.temas || '—') + '</p>' +
     '<h3>ACUERDOS Y COMPROMISOS</h3>' +
     '<table><thead><tr><th>N°</th><th>Descripción</th><th>Responsable</th><th>Fecha límite</th><th>Estado</th></tr></thead>' +
     '<tbody>' + (acuerdosRows || '<tr><td colspan="5">Sin acuerdos</td></tr>') + '</tbody></table>' +
-    (m.proxima_reunion ? '<h3>PRÓXIMA REUNIÓN</h3><p>' + m.proxima_reunion + '</p>' : '') +
-    (m.temas_pendientes ? '<h3>TEMAS PENDIENTES</h3><p style="white-space:pre-line">' + m.temas_pendientes + '</p>' : '') +
+    (m.proxima_reunion ? '<h3>PRÓXIMA REUNIÓN</h3><p>' + escapeHtml(m.proxima_reunion) + '</p>' : '') +
+    (m.temas_pendientes ? '<h3>TEMAS PENDIENTES</h3><p style="white-space:pre-line">' + escapeHtml(m.temas_pendientes) + '</p>' : '') +
     '<div class="sig">' +
-    '<div class="sig-box">Confeccionó: ' + (m.confecciono || '') + '</div>' +
-    '<div class="sig-box">Revisó: ' + (m.reviso || '') + '</div>' +
+    '<div class="sig-box">Confeccionó: ' + escapeHtml(m.confecciono || '') + '</div>' +
+    '<div class="sig-box">Revisó: ' + escapeHtml(m.reviso || '') + '</div>' +
     '</div></body></html>');
   win.document.close();
   setTimeout(function() { win.print(); }, 400);

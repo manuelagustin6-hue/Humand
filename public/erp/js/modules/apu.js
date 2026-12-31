@@ -64,7 +64,11 @@ function renderAPU() {
   const projects= DB.getAll('projects');
 
   const rubrosCovered = new Set(apus.filter(a => a.status === 'active').map(a => a.rubro_id)).size;
-  const avgPrice      = apus.length ? apus.reduce((s,a) => s+(a.unit_price||0), 0) / apus.length : 0;
+  // Promedio en moneda base (empresa activa): los APU pueden estar en distintas monedas
+  // y antes se promediaban crudo. apuConvertCurrency usa los tipos de cambio cargados.
+  let _apuBase = 'ARS';
+  try { const _cs = DB.getAllCompanies(); const _a = _cs.find(c => c.id === DB._companyId); _apuBase = (_a && _a.currency) || (_cs[0] && _cs[0].currency) || 'ARS'; } catch(e) {}
+  const avgPrice      = apus.length ? apus.reduce((s,a) => s + (apuConvertCurrency(a.unit_price||0, a.currency||_apuBase, _apuBase) || 0), 0) / apus.length : 0;
   const activos       = apus.filter(a => a.status === 'active').length;
 
   document.getElementById('content').innerHTML = `
