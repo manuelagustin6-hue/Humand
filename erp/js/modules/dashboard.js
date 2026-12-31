@@ -35,16 +35,14 @@ function renderDashboard() {
   const thisMonth = today.slice(0, 7);
   const currentUser = window.APP_STATE && window.APP_STATE.currentUser;
 
-  // ── Moneda base del tablero (empresa activa; fallback ARS) ──
-  // Las razones sociales pueden operar en ARS/UYU/USD. Para los KPIs de grupo se
-  // convierte cada monto a la moneda base; antes se sumaban monedas distintas.
-  let _dashCur = 'ARS';
-  try {
-    const _comps = (typeof DB.getAllCompanies === 'function') ? DB.getAllCompanies() : [];
-    const _act = _comps.find(c => c.id === DB._companyId);
-    _dashCur = (_act && _act.currency) || (_comps[0] && _comps[0].currency) || 'ARS';
-  } catch(e) {}
+  // ── Moneda del tablero ──
+  // El dashboard consolida TODO el grupo (varias razones sociales AR/UY/US), así que
+  // por defecto muestra en USD, la moneda común del grupo. El usuario puede alternar
+  // a ARS o UYU con el toggle de moneda (rsCurSelectorHtml más abajo). Cada monto se
+  // convierte desde la moneda de su razón social.
+  const _dashCur = (typeof rsDisplayCur === 'function') ? rsDisplayCur('dashboard', 'consolidated') : 'USD';
   function _toDash(amount, rec, dateField) {
+    if (typeof rsConvTo === 'function') return rsConvTo(amount, rec, dateField, _dashCur);
     var from = (rec && (rec.currency || rec._company_currency)) || 'ARS';
     if (!amount || from === _dashCur) return amount || 0;
     var d = (rec && dateField && rec[dateField]) || today;
@@ -175,7 +173,8 @@ function renderDashboard() {
     <div class="page-title">Dashboard</div>
     <div class="page-subtitle">Panorama del portafolio de obras y finanzas del grupo</div>
   </div>
-  <div class="page-actions">
+  <div class="page-actions" style="align-items:center;gap:12px">
+    ${typeof rsCurSelectorHtml === 'function' ? rsCurSelectorHtml('dashboard', 'consolidated') : ''}
     <span style="font-size:12px;color:var(--text-muted)"><i class="fas fa-clock"></i> ${fmtDatetime(new Date().toISOString())}</span>
     <button class="btn btn-secondary btn-sm" onclick="renderDashboard()"><i class="fas fa-sync-alt"></i> Actualizar</button>
   </div>

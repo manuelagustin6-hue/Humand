@@ -36,7 +36,68 @@ function rsScoped(collection, key) {
 // Cambia el filtro y re-renderiza la MISMA pantalla (vía navigate, sin saltar).
 function rsSet(key, id) {
   window._rsCompany[key] = id || '';
+  // Al cambiar de razón social, reseteamos el override de moneda para que vuelva al
+  // default del nuevo alcance (local si es una empresa, USD si es consolidado).
+  if (window._rsCurOverride) window._rsCurOverride[key] = '';
   if (id) { DB.setCompany(id); if (window.APP_STATE) window.APP_STATE.activeCompany = id; }
+  var mod = window.APP_STATE && window.APP_STATE.currentModule;
+  if (typeof navigate === 'function' && mod) { navigate(mod); }
+}
+
+/* ===== MONEDA DE CONSOLIDACIÓN / VISUALIZACIÓN =====
+   Regla del grupo Lebané (multipaís 🇦🇷🇺🇾🇺🇸):
+     • Consolidado de VARIAS razones sociales  → USD (moneda común del grupo).
+     • Filtrado a UNA sola razón social (balance) → su moneda local (ARS, o UYU para
+       las uruguayas), con opción de alternar a USD.
+   En ambos casos, un toggle manual del usuario (rsSetCur) tiene prioridad. */
+window._rsCurOverride = window._rsCurOverride || {};   // { moduleKey: 'ARS'|'USD'|'UYU'|'' }
+
+function _rsCompanyCur(cid) {
+  var c = (DB.getAllCompanies() || []).find(function (x) { return x.id === cid; });
+  return (c && c.currency) || '';
+}
+
+// Moneda de display de una vista.
+//   mode 'active'       → moneda de la empresa activa (balance de una razón social)
+//   mode 'consolidated' → USD por defecto (vista de grupo multi-empresa)
+function rsDisplayCur(key, mode) {
+  if (key && window._rsCurOverride[key]) return window._rsCurOverride[key];
+  if (mode === 'active') return _rsCompanyCur(DB._companyId) || 'ARS';
+  return 'USD';
+}
+
+// Convierte el monto de un registro (en su moneda propia) a `cur`.
+function rsConvTo(amount, rec, dateField, cur) {
+  if (!amount) return amount || 0;
+  var from = rsCur(rec);
+  if (from === cur) return amount;
+  var d = (rec && dateField && rec[dateField]) || (typeof todayStr === 'function' ? todayStr() : '');
+  return (typeof DB.convertCurrency === 'function') ? DB.convertCurrency(amount, from, cur, d) : amount;
+}
+
+// Opciones de moneda disponibles según el alcance de la vista.
+function rsCurChoices(key, mode) {
+  if (mode === 'active') {
+    var loc = _rsCompanyCur(DB._companyId) || 'ARS';
+    return loc === 'USD' ? ['USD', 'ARS'] : [loc, 'USD'];
+  }
+  return ['USD', 'ARS', 'UYU'];
+}
+
+// Selector de moneda (toggle) para la barra de la vista.
+function rsCurSelectorHtml(key, mode) {
+  var choices = rsCurChoices(key, mode);
+  var cur = rsDisplayCur(key, mode);
+  if (choices.indexOf(cur) < 0) choices.unshift(cur);
+  return '<div style="display:flex;align-items:center;gap:8px"><i class="fas fa-coins" style="color:var(--primary)"></i>' +
+    '<span style="font-size:12px;font-weight:600;color:var(--text-muted)">Moneda</span>' +
+    '<select class="form-control" style="width:110px" onchange="rsSetCur(\'' + key + '\', this.value)">' +
+    choices.map(function (o) { return '<option value="' + o + '"' + (o === cur ? ' selected' : '') + '>' + o + '</option>'; }).join('') +
+    '</select></div>';
+}
+
+function rsSetCur(key, cur) {
+  window._rsCurOverride[key] = cur || '';
   var mod = window.APP_STATE && window.APP_STATE.currentModule;
   if (typeof navigate === 'function' && mod) { navigate(mod); }
 }
