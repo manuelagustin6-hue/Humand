@@ -100,7 +100,7 @@ function renderBOQ(projectId) {
   // Category chart data
   const catTotals = {};
   items.forEach(item => {
-    catTotals[item.category] = (catTotals[item.category] || 0) + item.total;
+    catTotals[item.category] = (catTotals[item.category] || 0) + (item.total || 0);
   });
 
   return `
@@ -188,7 +188,7 @@ function buildBOQTable(items, chapters) {
 
   let rows = '';
   Object.values(chapters).forEach(ch => {
-    const chTotal = ch.items.reduce((s,i) => s + i.total, 0);
+    const chTotal = ch.items.reduce((s,i) => s + (i.total || 0), 0);
     rows += `<tr style="background:#f1f5f9">
       <td colspan="7" style="font-weight:700;color:var(--text);padding:8px 14px">
         <i class="fas fa-folder text-primary"></i> Capítulo ${ch.label} — ${fmtMoney(chTotal)}
@@ -227,7 +227,7 @@ function filterBOQItems(q, projectId, category) {
 
   let items = DB.getAll('boqItems').filter(b => b.project_id === projectId);
   const f = window._boqFilters;
-  if (f.q) items = items.filter(b => b.description.toLowerCase().includes(f.q) || b.item.includes(f.q));
+  if (f.q) items = items.filter(b => (b.description||'').toLowerCase().includes(f.q) || (b.item||'').toLowerCase().includes(f.q));
   if (f.category) items = items.filter(b => b.category === f.category);
 
   const chapters = {};

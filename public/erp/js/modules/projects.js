@@ -140,7 +140,8 @@ function openProjectDetail(id) {
   const progress = tasks.length ? Math.round(tasks.reduce((s,t) => s+(t.progress||0),0) / tasks.length) : 0;
   const invoices = DB.getAll('invoices').filter(i => i.project_id === id);
   const totalInvoiced = invoices.reduce((s, i) => s + (i.total || 0), 0);
-  const totalCollected = DB.getAll('collections').filter(c => c.project_id === id).reduce((s,c) => s+(c.amount || 0), 0);
+  const _projInvIds = new Set(invoices.map(i => i.id));
+  const totalCollected = DB.getAll('collections').filter(c => c.project_id === id || (c.invoice_id && _projInvIds.has(c.invoice_id))).reduce((s,c) => s+(c.amount || 0), 0);
   const boqTotal = DB.getAll('boqItems').filter(b => b.project_id === id).reduce((s,b) => s+(b.total||0), 0);
   const actualTotal = DB.getAll('actualCosts').filter(a => a.project_id === id).reduce((s,a) => s+(a.amount||0), 0);
 
