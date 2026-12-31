@@ -13,7 +13,7 @@ const ODP_TIPOS = ['Material', 'Servicio', 'Alquiler', 'Herramienta', 'Equipamie
 function _genODPNumber() {
   const all = DB.getAll('purchaseRequests');
   const yr = new Date().getFullYear();
-  const seq = all.filter(r => (r.number||'').startsWith('ODP-' + yr)).length + 1;
+  const seq = nextDocSeq(all, 'number', 'ODP-' + yr);
   return 'ODP-' + yr + '-' + String(seq).padStart(3, '0');
 }
 function _blankODPItem() {

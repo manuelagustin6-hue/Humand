@@ -50,7 +50,8 @@ function renderDashboard() {
 
   // ── Tesorería KPIs ──
   function _accBalance(acc) {
-    const txs = treasuryTx.filter(t => t.account_id === acc.id);
+    // Aislar por empresa: los ids de cuenta pueden repetirse entre razones sociales.
+    const txs = treasuryTx.filter(t => t.account_id === acc.id && (acc._company_id == null || t._company_id === acc._company_id));
     const income  = txs.filter(t => t.type === 'income' || t.type === 'ingreso').reduce((s,t) => s+(t.amount||0),0);
     const expense = txs.filter(t => t.type === 'expense'|| t.type === 'egreso').reduce((s,t) => s+(t.amount||0),0);
     return (acc.initial_balance||0) + income - expense;

@@ -36,7 +36,7 @@ function cacCuotaAmount(plan, cuota) {
     return { amount: base, base: base, factor: 1, estado: 'sin_indice', value: 0 };
   }
   var factor = look.value / Number(plan.cac_base_value);
-  return { amount: Math.round(base * factor), base: base, factor: factor, estado: look.estado, value: look.value };
+  return { amount: Math.round(base * factor * 100) / 100, base: base, factor: factor, estado: look.estado, value: look.value };
 }
 
 var CAC_ESTADO_BADGE = {

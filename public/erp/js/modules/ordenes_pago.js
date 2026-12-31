@@ -356,7 +356,7 @@ function reloadPOInvoiceSelect(supplierId) {
   var wrap = document.getElementById('op-inv-wrap');
   if (!wrap) return;
   var allSIs = DB.getAll('supplierInvoices');
-  var filtered = allSIs.filter(function(si) { return si.status !== 'cancelled' && (!supplierId || si.supplier_id === supplierId); });
+  var filtered = allSIs.filter(function(si) { return si.status !== 'cancelled' && si.status !== 'paid' && (!supplierId || si.supplier_id === supplierId); });
   if (!filtered.length) {
     wrap.innerHTML = '<div style="padding:10px 12px;font-size:12px;color:var(--text-muted)">Sin facturas disponibles para este proveedor</div>';
     return;

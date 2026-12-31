@@ -945,10 +945,17 @@ function vuSaveVenta(id) {
     var cacIdx = g('vu-v-cac-index');
     var cacBaseDate = g('vu-v-cac-base') || saleDate;
     var look = (typeof cacLookupValue === 'function') ? cacLookupValue(cacIdx, cacBaseDate) : { value: 0 };
-    data.cac_enabled = true;
-    data.cac_index_id = cacIdx;
-    data.cac_base_date = cacBaseDate;
-    data.cac_base_value = look.value || 0;
+    if (look.value > 0) {
+      data.cac_enabled = true;
+      data.cac_index_id = cacIdx;
+      data.cac_base_date = cacBaseDate;
+      data.cac_base_value = look.value;
+    } else {
+      // Sin índice en el mes base: no congelar base 0 (desactivaría el ajuste en
+      // silencio). Se guarda sin CAC y se avisa para recargar índice y reeditar.
+      data.cac_enabled = false;
+      if (typeof toast === 'function') toast('No hay índice CAC para el mes base elegido; la venta se guarda SIN ajuste. Cargá el índice de ese mes y reeditá la venta para activar el CAC.', 'warning');
+    }
   } else {
     data.cac_enabled = false;
   }
@@ -1156,9 +1163,14 @@ function vuConfirmCobro(saleId, installmentId) {
   if (venta && venta.installments) {
     var _instObj = venta.installments.find(function(i){ return i.id === installmentId; });
     var _dueAmt = (cac && cac.amount != null) ? cac.amount : (_instObj ? (_instObj.amount || 0) : 0);
+    var _vCur = venta.currency || '';
     var _collectedInst = DB.getAll('cobrosVentas')
       .filter(function(c){ return c.sale_id === saleId && c.installment_id === installmentId; })
-      .reduce(function(s,c){ return s + (c.amount || 0); }, 0);
+      .reduce(function(s,c){
+        var amt = (c.currency && _vCur && c.currency !== _vCur && typeof DB.convertCurrency === 'function')
+          ? DB.convertCurrency(c.amount || 0, c.currency, _vCur, c.date) : (c.amount || 0);
+        return s + amt;
+      }, 0);
     var _fullyPaid = _dueAmt > 0 ? (_collectedInst + 0.009 >= _dueAmt) : (cobAmt > 0);
     var insts = venta.installments.map(function(inst) {
       if (inst.id === installmentId) return Object.assign({}, inst, {

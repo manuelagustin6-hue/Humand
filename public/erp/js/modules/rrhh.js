@@ -247,7 +247,7 @@ function rrhhBuildEmpTable(employees) {
     <th>Legajo</th><th>Nombre</th><th>${rrhhSocialConfig().id_label}</th><th>Categoría</th><th>Cargo</th>
     <th>Jornal / Sueldo</th><th>Tipo</th><th>Ingreso</th><th>Estado</th><th>Acciones</th>
   </tr></thead><tbody>
-  ${employees.sort((a,b)=>a.name.localeCompare(b.name)).map(e => `<tr>
+  ${employees.slice().sort((a,b)=>a.name.localeCompare(b.name)).map(e => `<tr>
     <td><strong>${e.legajo||'-'}</strong></td>
     <td>${e.name}</td>
     <td style="font-size:12px">${e.cuil||'-'}</td>
@@ -537,7 +537,7 @@ function saveAttendance(id) {
   const data = {
     date, employee_id,
     project_id: document.getElementById('att-project').value || null,
-    hours_regular: parseFloat(document.getElementById('att-h-reg').value) || 8,
+    hours_regular: (function(){ var v = parseFloat(document.getElementById('att-h-reg').value); return isNaN(v) ? 8 : v; })(),
     hours_extra_50: parseFloat(document.getElementById('att-h-50').value) || 0,
     hours_extra_100: parseFloat(document.getElementById('att-h-100').value) || 0,
     notes: document.getElementById('att-notes').value.trim(),
@@ -566,7 +566,9 @@ function rrhhCalcPayrollForEmployee(emp, period) {
   const baseSal = emp.base_salary || 0;
   let gross = 0;
   if (emp.salary_type === 'mensual') {
-    gross = days > 0 ? baseSal * days / 22 : baseSal;
+    // Sueldo mensual = importe completo del mes (no se prorratea por cantidad de
+    // registros de asistencia). Las ausencias se descuentan como concepto aparte.
+    gross = baseSal;
     const hourly = baseSal / 192;
     gross += h_50 * hourly * 1.5 + h_100 * hourly * 2;
   } else {
@@ -576,6 +578,7 @@ function rrhhCalcPayrollForEmployee(emp, period) {
   }
 
   const calc = rrhhCalcDeductions(gross);
+  const _cfg = (typeof rrhhSocialConfig === 'function') ? rrhhSocialConfig() : { employee: [], employer: [] };
   return {
     employee_id: emp.id, period,
     days_worked: days, hours_regular: h_reg, hours_extra_50: h_50, hours_extra_100: h_100,
@@ -583,6 +586,12 @@ function rrhhCalcPayrollForEmployee(emp, period) {
     emp_deduction: Math.round(calc.emp_deduction*100)/100,
     pat_contribution: Math.round(calc.pat_contribution*100)/100,
     net_pay: Math.round(calc.net*100)/100,
+    // Snapshot de alícuotas usadas, para que el recibo no se recalcule si luego se
+    // edita la config de cargas sociales.
+    social_detail: {
+      employee: (_cfg.employee || []).map(function(c){ return { label: c.label, pct: c.pct }; }),
+      employer: (_cfg.employer || []).map(function(c){ return { label: c.label, pct: c.pct }; }),
+    },
     status: 'draft',
   };
 }
@@ -656,7 +665,8 @@ function rrhhAutoPayroll() {
   employees.forEach(emp => {
     if (existingEmpIds.has(emp.id)) return;
     const calc = rrhhCalcPayrollForEmployee(emp, period);
-    if (calc && calc.days_worked > 0) { DB.insert('rrhhPayroll', calc); created++; }
+    // Mensual: siempre se liquida (sueldo completo). Jornal: sólo si hubo asistencia.
+    if (calc && (emp.salary_type === 'mensual' || calc.days_worked > 0)) { DB.insert('rrhhPayroll', calc); created++; }
   });
   if (!created) { toast('Sin asistencias nuevas para liquidar en este período', 'warning'); }
   else { toast(`${created} liquidación(es) generada(s)`, 'success'); }
@@ -722,7 +732,7 @@ function payAutoCalc() {
   const emp = DB.getById('rrhhEmployees', empId);
   if (!emp) return;
   const days = parseInt(document.getElementById('pay-days')?.value) || 0;
-  let gross = emp.salary_type === 'mensual' ? (days > 0 ? emp.base_salary*days/22 : emp.base_salary) : emp.base_salary*days;
+  let gross = emp.salary_type === 'mensual' ? (emp.base_salary || 0) : (emp.base_salary || 0) * days;
   const calc = rrhhCalcDeductions(gross);
   const g = document.getElementById('pay-gross'); if(g) g.value = gross.toFixed(2);
   const d = document.getElementById('pay-ded'); if(d) d.value = calc.emp_deduction.toFixed(2);
@@ -768,9 +778,10 @@ function viewPayroll(id) {
   const emp = DB.getById('rrhhEmployees', p.employee_id);
   const cfg = rrhhSocialConfig();
   const gr = p.gross_pay || 0;
+  const _det = p.social_detail || { employee: cfg.employee, employer: cfg.employer };
   const _rrhhRow = (c) => `<div style="display:flex;justify-content:space-between;padding:3px 0"><span>${escapeHtml(c.label || '')} (${c.pct}%)</span><span>${fmtMoney(gr * (parseFloat(c.pct) || 0) / 100)}</span></div>`;
-  const empRows = (cfg.employee || []).map(_rrhhRow).join('');
-  const patRows = (cfg.employer || []).map(_rrhhRow).join('');
+  const empRows = (_det.employee || []).map(_rrhhRow).join('');
+  const patRows = (_det.employer || []).map(_rrhhRow).join('');
 
   openModal(`Recibo — ${emp?.name||'?'} — ${p.period}`, `
 <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px;font-size:13px">

@@ -459,6 +459,7 @@ function _licTabComparativa(lic) {
 
   var items = lic.items || [];
   var cotTotals = cots.map(function() { return 0; });
+  var cotCovered = cots.map(function() { return 0; });   // ítems cotizados con precio > 0
 
   var bodyRows = items.map(function(item) {
     var prices = cots.map(function(cot) {
@@ -475,6 +476,7 @@ function _licTabComparativa(lic) {
       var cotItem = (cots[ci].items || []).find(function(it) { return it.description === item.description; });
       var delivery = cotItem ? cotItem.delivery_days : null;
       cotTotals[ci] += price * (item.quantity || 1);
+      if (price > 0) cotCovered[ci]++;
       return '<td style="text-align:center;' + (isBest ? 'background:#f0fdf4;' : '') + '">' +
         '<div style="font-weight:700;font-size:13px;color:' + (isBest ? '#16a34a' : 'var(--text)') + '">' + fmtMoney(price) + '</div>' +
         (isBest ? '<div style="font-size:10px;color:#16a34a;font-weight:600">↓ Mejor precio</div>' : '') +
@@ -488,13 +490,20 @@ function _licTabComparativa(lic) {
     '</tr>';
   });
 
-  var minTotal = cotTotals.length > 0 ? Math.min.apply(null, cotTotals) : null;
+  // Solo las cotizaciones COMPLETAS (cotizaron todos los ítems) con total > 0 compiten
+  // por "mejor total". Una cotización parcial no puede ganar por tener menos ítems.
+  var nItems = items.length;
+  var eligible = cotTotals.filter(function(t, ci) { return cotCovered[ci] === nItems && t > 0; });
+  var minTotal = eligible.length > 0 ? Math.min.apply(null, eligible) : null;
   var totalRow = '<tr style="border-top:2px solid var(--border);background:var(--bg)">' +
     '<td style="font-weight:700;font-size:13px">TOTAL</td>' +
     cotTotals.map(function(t, ci) {
-      var isBest = minTotal !== null && t === minTotal && cotTotals.length > 1;
+      var complete = cotCovered[ci] === nItems && t > 0;
+      var isBest = minTotal !== null && t === minTotal && complete;
       return '<td style="text-align:center;font-weight:800;font-size:14px;color:' + (isBest ? '#16a34a' : 'var(--primary)') + ';' + (isBest ? 'background:#f0fdf4;' : '') + '">' +
-        fmtMoney(t) + '</td>';
+        fmtMoney(t) +
+        (!complete ? '<div style="font-size:10px;color:var(--danger);font-weight:600">incompleta (' + cotCovered[ci] + '/' + nItems + ')</div>' : '') +
+      '</td>';
     }).join('') +
   '</tr>';
 
@@ -1376,7 +1385,7 @@ function licGenerarOC(licId) {
 
   var allOCs = DB.getAll('purchaseOrders');
   var yr = new Date().getFullYear();
-  var seq = allOCs.filter(function(o) { return (o.number || '').startsWith('OC-' + yr); }).length + 1;
+  var seq = nextDocSeq(allOCs, 'number', 'OC-' + yr);
   var ocNumber = 'OC-' + yr + '-' + String(seq).padStart(3, '0');
 
   var items = (winnerCot.items || []).map(function(it) {
