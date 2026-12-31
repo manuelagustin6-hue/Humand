@@ -116,6 +116,15 @@ function buildGanttView(projectId) {
 
       <!-- ROWS -->
       ${tasks.map(task => {
+        if (!task.start_date || !task.end_date) {
+          return `<div class="gantt-row">
+            <div class="gantt-task-info">
+              <div class="gantt-task-name">${task.name}</div>
+              <div class="gantt-task-assign"><i class="fas fa-user" style="font-size:10px"></i> ${task.assignee || '-'} &nbsp; ${statusBadge(task.status)}</div>
+            </div>
+            <div class="gantt-timeline-row"><span style="font-size:11px;color:var(--text-muted);padding-left:8px">Sin fechas definidas</span></div>
+          </div>`;
+        }
         const taskStart = task.start_date < minDate ? minDate : task.start_date;
         const taskEnd = task.end_date > maxDate ? maxDate : task.end_date;
         const leftPct = (daysBetween(minDate, taskStart) / totalDays * 100).toFixed(2);
@@ -136,8 +145,8 @@ function buildGanttView(projectId) {
           <div class="gantt-timeline-row">
             <div class="gantt-today-line" style="left:${todayPos}%"></div>
             <div class="gantt-bar ${barColor}" style="left:${leftPct}%;width:${widthPct}%;cursor:pointer" onclick="openTaskForm('${projectId}', '${task.id}')">
-              <div class="gantt-bar-fill" style="width:${task.progress}%"></div>
-              <span style="position:relative;z-index:1">${task.progress}% — ${task.name.substring(0,20)}${task.name.length>20?'…':''}</span>
+              <div class="gantt-bar-fill" style="width:${task.progress||0}%"></div>
+              <span style="position:relative;z-index:1">${task.progress||0}% — ${task.name.substring(0,20)}${task.name.length>20?'…':''}</span>
             </div>
           </div>
         </div>`;
@@ -174,12 +183,12 @@ function buildGanttView(projectId) {
             <td>${t.assignee || '-'}</td>
             <td>${fmtDate(t.start_date)}</td>
             <td>${fmtDate(t.end_date)}</td>
-            <td>${daysBetween(t.start_date, t.end_date)} días</td>
+            <td>${(t.start_date && t.end_date) ? (daysBetween(t.start_date, t.end_date)+1) + ' días' : '—'}</td>
             <td style="min-width:120px">
               <div class="progress-bar" style="width:100px;display:inline-block">
-                <div class="progress-fill ${t.status==='completed'?'green':''}" style="width:${t.progress}%"></div>
+                <div class="progress-fill ${t.status==='completed'?'green':''}" style="width:${t.progress||0}%"></div>
               </div>
-              <span style="font-size:11px;margin-left:4px">${t.progress}%</span>
+              <span style="font-size:11px;margin-left:4px">${t.progress||0}%</span>
             </td>
             <td>${statusBadge(t.status)}</td>
             <td><div class="table-actions">
@@ -301,6 +310,12 @@ function revokeTaskApproval(id, projectId) {
 function deleteTask(id, projectId) {
   confirmDialog('¿Eliminar esta tarea del cronograma?', () => {
     DB.remove('ganttTasks', id);
+    // Limpiar dependencias colgantes: quitar el id borrado de las demás tareas.
+    DB.getAll('ganttTasks').forEach(function(t){
+      if (Array.isArray(t.dependencies) && t.dependencies.indexOf(id) !== -1) {
+        DB.update('ganttTasks', t.id, { dependencies: t.dependencies.filter(function(d){ return d !== id; }) });
+      }
+    });
     toast('Tarea eliminada', 'warning');
     loadGantt(projectId);
   });
