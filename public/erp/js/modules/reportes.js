@@ -23,13 +23,19 @@ function _repCollections() {
   DB.getAll('invoices').forEach(function(i){ if (_repInScope(i.project_id)) invInScope[i.id] = true; });
   return cols.filter(function(c){ return (c.project_id && _repInScope(c.project_id)) || (c.invoice_id && invInScope[c.invoice_id]); });
 }
+// Reportes = balance de la razón social ACTIVA → moneda local (ARS, o UYU para las
+// uruguayas) por defecto, con opción de alternar a USD (toggle en el encabezado).
 function _repCur() {
+  if (typeof rsDisplayCur === 'function') return rsDisplayCur('reportes', 'active');
   try { var comps = DB.getAllCompanies(); var a = comps.find(function(c){ return c.id === DB._companyId; }); return (a && a.currency) || (comps[0] && comps[0].currency) || 'ARS'; }
   catch(e) { return 'ARS'; }
 }
+// Formatea en la moneda de display del reporte (símbolo correcto ARS/UYU/US$).
+function _repM(n) { return fmtMoney(n, _repCur()); }
 function _repToBase(amount, rec, dateField) {
   if (!amount) return amount || 0;
   var base = _repCur();
+  if (typeof rsConvTo === 'function') return rsConvTo(amount, rec, dateField, base);
   var from = (rec && (rec.currency || rec._company_currency)) || base;
   if (from === base) return amount;
   var d = (rec && dateField && rec[dateField]) || (typeof todayStr === 'function' ? todayStr() : '');
@@ -55,7 +61,8 @@ function renderReportes() {
     <div class="page-title">Reportes</div>
     <div class="page-subtitle">Informes gerenciales, contables y de control de obra</div>
   </div>
-  <div class="page-actions">
+  <div class="page-actions" style="align-items:center;gap:12px">
+    ${typeof rsCurSelectorHtml === 'function' ? rsCurSelectorHtml('reportes', 'active') : ''}
     <button class="btn btn-secondary" onclick="window.print()"><i class="fas fa-print"></i> Imprimir</button>
   </div>
 </div>
@@ -64,21 +71,21 @@ function renderReportes() {
 <div class="stats-grid" style="grid-template-columns:repeat(4,1fr);margin-bottom:20px">
   <div class="stat-card">
     <div class="stat-icon blue"><i class="fas fa-file-invoice-dollar"></i></div>
-    <div><div class="stat-value" style="font-size:16px">${fmtMoney(totalBilled)}</div><div class="stat-label">Facturado Total</div></div>
+    <div><div class="stat-value" style="font-size:16px">${_repM(totalBilled)}</div><div class="stat-label">Facturado Total</div></div>
   </div>
   <div class="stat-card">
     <div class="stat-icon green"><i class="fas fa-hand-holding-dollar"></i></div>
-    <div><div class="stat-value" style="font-size:16px">${fmtMoney(totalCollected)}</div><div class="stat-label">Cobrado Total</div></div>
+    <div><div class="stat-value" style="font-size:16px">${_repM(totalCollected)}</div><div class="stat-label">Cobrado Total</div></div>
   </div>
   <div class="stat-card">
     <div class="stat-icon yellow"><i class="fas fa-wrench"></i></div>
-    <div><div class="stat-value" style="font-size:16px">${fmtMoney(totalActual)}</div><div class="stat-label">Costo Real Total</div></div>
+    <div><div class="stat-value" style="font-size:16px">${_repM(totalActual)}</div><div class="stat-label">Costo Real Total</div></div>
   </div>
   <div class="stat-card">
     <div class="stat-icon ${marginPct >= 15 ? 'green' : marginPct >= 0 ? 'cyan' : 'red'}"><i class="fas fa-percentage"></i></div>
     <div>
       <div class="stat-value ${marginPct >= 0 ? 'text-success' : 'text-danger'}" style="font-size:16px">${fmtPct(marginPct)}</div>
-      <div class="stat-label">Margen Bruto (${fmtMoney(grossMargin)})</div>
+      <div class="stat-label">Margen Bruto (${_repM(grossMargin)})</div>
     </div>
   </div>
 </div>
@@ -161,20 +168,20 @@ function renderSumasYSaldos() {
             <td><strong>${a.code}</strong></td>
             <td style="padding-left:${(a.code.split('.').length-1)*12+4}px">${a.name}</td>
             <td><span class="badge ${typeColor[a.type]||'badge-gray'}">${typeLabel[a.type]||a.type}</span></td>
-            <td class="number-cell text-right">${d ? fmtMoney(d) : '-'}</td>
-            <td class="number-cell text-right">${c ? fmtMoney(c) : '-'}</td>
-            <td class="number-cell text-right ${saldoD?'text-primary':''}">${saldoD ? fmtMoney(saldoD) : '-'}</td>
-            <td class="number-cell text-right ${saldoC?'text-primary':''}">${saldoC ? fmtMoney(saldoC) : '-'}</td>
+            <td class="number-cell text-right">${d ? _repM(d) : '-'}</td>
+            <td class="number-cell text-right">${c ? _repM(c) : '-'}</td>
+            <td class="number-cell text-right ${saldoD?'text-primary':''}">${saldoD ? _repM(saldoD) : '-'}</td>
+            <td class="number-cell text-right ${saldoC?'text-primary':''}">${saldoC ? _repM(saldoC) : '-'}</td>
           </tr>`;
         }).join('')}
       </tbody>
       <tfoot>
         <tr class="total-row">
           <td colspan="3"><strong>TOTALES</strong></td>
-          <td class="number-cell text-right"><strong>${fmtMoney(totalDebit)}</strong></td>
-          <td class="number-cell text-right"><strong>${fmtMoney(totalCredit)}</strong></td>
-          <td class="number-cell text-right"><strong>${fmtMoney(Object.values(debits).map((d,i) => { const c = Object.values(credits)[i]; return d>c?d-c:0; }).reduce((s,v)=>s+v,0))}</strong></td>
-          <td class="number-cell text-right"><strong>${fmtMoney(Object.values(credits).map((c,i) => { const d = Object.values(debits)[i]; return c>d?c-d:0; }).reduce((s,v)=>s+v,0))}</strong></td>
+          <td class="number-cell text-right"><strong>${_repM(totalDebit)}</strong></td>
+          <td class="number-cell text-right"><strong>${_repM(totalCredit)}</strong></td>
+          <td class="number-cell text-right"><strong>${_repM(Object.values(debits).map((d,i) => { const c = Object.values(credits)[i]; return d>c?d-c:0; }).reduce((s,v)=>s+v,0))}</strong></td>
+          <td class="number-cell text-right"><strong>${_repM(Object.values(credits).map((c,i) => { const d = Object.values(debits)[i]; return c>d?c-d:0; }).reduce((s,v)=>s+v,0))}</strong></td>
         </tr>
         ${!balanced ? `<tr><td colspan="7" class="text-danger text-right">⚠ El libro no cuadra — revisá los asientos</td></tr>` : ''}
       </tfoot>
@@ -238,25 +245,25 @@ function renderReporteProyecto() {
             <td><strong>${p.name}</strong></td>
             <td style="font-size:12px">${p.client||'-'}</td>
             <td>${statusBadge(p.status)}</td>
-            <td class="number-cell text-right">${fmtMoney(budget)}</td>
-            <td class="number-cell text-right">${fmtMoney(actualTotal)}</td>
+            <td class="number-cell text-right">${_repM(budget)}</td>
+            <td class="number-cell text-right">${_repM(actualTotal)}</td>
             <td class="number-cell text-right ${deviation>0?'text-danger':'text-success'}">
-              ${deviation>0?'+':''}${fmtMoney(deviation)}
+              ${deviation>0?'+':''}${_repM(deviation)}
             </td>
-            <td class="number-cell text-right">${fmtMoney(certTotal)}</td>
-            <td class="number-cell text-right">${fmtMoney(invTotal)}</td>
-            <td class="number-cell text-right text-success">${fmtMoney(collected)}</td>
+            <td class="number-cell text-right">${_repM(certTotal)}</td>
+            <td class="number-cell text-right">${_repM(invTotal)}</td>
+            <td class="number-cell text-right text-success">${_repM(collected)}</td>
           </tr>`;
         }).join('')}
       </tbody>
       <tfoot><tr class="total-row">
         <td colspan="3"><strong>TOTALES</strong></td>
-        <td class="number-cell text-right"><strong>${fmtMoney(projects.reduce((s,p)=>s+_repToBase(p.budget||0,p,'created_at'),0))}</strong></td>
-        <td class="number-cell text-right"><strong>${fmtMoney(actualCosts.reduce((s,a)=>s+_repToBase(a.amount||0,a,'date'),0))}</strong></td>
+        <td class="number-cell text-right"><strong>${_repM(projects.reduce((s,p)=>s+_repToBase(p.budget||0,p,'created_at'),0))}</strong></td>
+        <td class="number-cell text-right"><strong>${_repM(actualCosts.reduce((s,a)=>s+_repToBase(a.amount||0,a,'date'),0))}</strong></td>
         <td></td>
-        <td class="number-cell text-right"><strong>${fmtMoney(certificates.filter(c=>c.status==='approved').reduce((s,c)=>s+_repToBase(c.subtotal||0,c,'date'),0))}</strong></td>
-        <td class="number-cell text-right"><strong>${fmtMoney(invoices.reduce((s,i)=>s+_repToBase(i.total||0,i,'date'),0))}</strong></td>
-        <td class="number-cell text-right"><strong>${fmtMoney(collections.reduce((s,c)=>s+_repToBase(c.amount||0,c,'date'),0))}</strong></td>
+        <td class="number-cell text-right"><strong>${_repM(certificates.filter(c=>c.status==='approved').reduce((s,c)=>s+_repToBase(c.subtotal||0,c,'date'),0))}</strong></td>
+        <td class="number-cell text-right"><strong>${_repM(invoices.reduce((s,i)=>s+_repToBase(i.total||0,i,'date'),0))}</strong></td>
+        <td class="number-cell text-right"><strong>${_repM(collections.reduce((s,c)=>s+_repToBase(c.amount||0,c,'date'),0))}</strong></td>
       </tr></tfoot>
     </table></div></div></div>`;
 }
@@ -274,11 +281,11 @@ function renderFlujoCaja() {
   return `
 <div class="stats-grid" style="grid-template-columns:repeat(3,1fr);margin-bottom:16px">
   <div class="stat-card"><div class="stat-icon green"><i class="fas fa-arrow-down"></i></div><div>
-    <div class="stat-value text-success">${fmtMoney(totalIncomeProj)}</div><div class="stat-label">Ingresos Proyectados (ponderado)</div></div></div>
+    <div class="stat-value text-success">${_repM(totalIncomeProj)}</div><div class="stat-label">Ingresos Proyectados (ponderado)</div></div></div>
   <div class="stat-card"><div class="stat-icon red"><i class="fas fa-arrow-up"></i></div><div>
-    <div class="stat-value text-danger">${fmtMoney(totalExpenseProj)}</div><div class="stat-label">Egresos Proyectados (ponderado)</div></div></div>
+    <div class="stat-value text-danger">${_repM(totalExpenseProj)}</div><div class="stat-label">Egresos Proyectados (ponderado)</div></div></div>
   <div class="stat-card"><div class="stat-icon ${totalIncomeProj-totalExpenseProj>=0?'cyan':'red'}"><i class="fas fa-balance-scale"></i></div><div>
-    <div class="stat-value ${totalIncomeProj-totalExpenseProj>=0?'text-success':'text-danger'}">${fmtMoney(totalIncomeProj-totalExpenseProj)}</div><div class="stat-label">Resultado Neto Proyectado</div></div></div>
+    <div class="stat-value ${totalIncomeProj-totalExpenseProj>=0?'text-success':'text-danger'}">${_repM(totalIncomeProj-totalExpenseProj)}</div><div class="stat-label">Resultado Neto Proyectado</div></div></div>
 </div>
 
 <div class="card mb-2">
@@ -306,14 +313,14 @@ function renderFlujoCaja() {
           <td style="font-size:11px">${proj?.name||'-'}</td>
           <td>${p.description}</td>
           <td><span class="badge badge-gray">${p.category||'-'}</span></td>
-          <td class="number-cell text-right">${fmtMoney(p.amount)}</td>
+          <td class="number-cell text-right">${_repM(p.amount)}</td>
           <td class="text-right">
             <div class="progress-bar" style="width:80px;display:inline-block">
               <div class="progress-fill ${p.probability>=80?'green':p.probability>=50?'':''}" style="width:${p.probability||100}%"></div>
             </div>
             <span style="font-size:11px;margin-left:4px">${p.probability||100}%</span>
           </td>
-          <td class="number-cell text-right ${p.type==='income'?'text-success':'text-danger'}"><strong>${fmtMoney(ponderado)}</strong></td>
+          <td class="number-cell text-right ${p.type==='income'?'text-success':'text-danger'}"><strong>${_repM(ponderado)}</strong></td>
           <td><button class="btn-ghost btn btn-sm danger" onclick="deleteProjection('${p.id}')"><i class="fas fa-trash"></i></button></td>
         </tr>`;
       }).join('')}
@@ -360,7 +367,7 @@ function renderFlujoCajaChart() {
       responsive: true, maintainAspectRatio: false,
       plugins: { legend: { labels: { font: { size: 11 } } } },
       scales: {
-        y: { ticks: { callback: v => fmtMoney(v), font: { size: 10 } }, grid: { color: '#f1f5f9' } },
+        y: { ticks: { callback: v => _repM(v), font: { size: 10 } }, grid: { color: '#f1f5f9' } },
         x: { ticks: { font: { size: 10 } }, grid: { display: false } }
       }
     }
@@ -467,11 +474,11 @@ function renderReporteCertificaciones() {
         const pct = _budg ? Math.min(100, data.totalCert / _budg * 100) : 0;
         return `<tr>
           <td><strong>${p.name}</strong></td>
-          <td>${fmtMoney(_budg)}</td>
+          <td>${_repM(_budg)}</td>
           <td>${data.approved}</td>
           <td>${data.pending}</td>
-          <td class="number-cell text-right">${fmtMoney(data.totalCert)}</td>
-          <td class="number-cell text-right text-warning">${fmtMoney(data.totalRet)}</td>
+          <td class="number-cell text-right">${_repM(data.totalCert)}</td>
+          <td class="number-cell text-right text-warning">${_repM(data.totalRet)}</td>
           <td>
             <div class="progress-bar"><div class="progress-fill ${pct>=80?'green':''}" style="width:${pct}%"></div></div>
             <span style="font-size:11px">${fmtPct(pct)}</span>
@@ -520,13 +527,13 @@ function renderReporteAging() {
         return `<tr>
           <td><strong>${b.label}</strong></td>
           <td>${b.count}</td>
-          <td class="number-cell text-right ${i>0&&b.total>0?'text-danger':''}">${fmtMoney(b.total)}</td>
+          <td class="number-cell text-right ${i>0&&b.total>0?'text-danger':''}">${_repM(b.total)}</td>
           <td class="text-right">${fmtPct(pct)}</td>
           <td><div class="progress-bar"><div class="progress-fill ${i>=3?'red':i>=1?'yellow':''}" style="width:${pct}%"></div></div></td>
         </tr>`;
       }).join('')}
     </tbody>
-    <tfoot><tr class="total-row"><td><strong>TOTAL</strong></td><td>${open.length}</td><td class="number-cell text-right"><strong>${fmtMoney(grandTotal)}</strong></td><td colspan="2"></td></tr></tfoot>
+    <tfoot><tr class="total-row"><td><strong>TOTAL</strong></td><td>${open.length}</td><td class="number-cell text-right"><strong>${_repM(grandTotal)}</strong></td><td colspan="2"></td></tr></tfoot>
     </table>
   </div></div></div>`;
 }
@@ -552,9 +559,9 @@ function renderReporteCompras() {
   <div class="stat-card"><div class="stat-icon blue"><i class="fas fa-shopping-cart"></i></div><div>
     <div class="stat-value">${pos.length}</div><div class="stat-label">Órdenes de Compra</div></div></div>
   <div class="stat-card"><div class="stat-icon cyan"><i class="fas fa-dollar-sign"></i></div><div>
-    <div class="stat-value">${fmtMoney(totalPOs)}</div><div class="stat-label">Monto Total Compras</div></div></div>
+    <div class="stat-value">${_repM(totalPOs)}</div><div class="stat-label">Monto Total Compras</div></div></div>
   <div class="stat-card"><div class="stat-icon green"><i class="fas fa-check"></i></div><div>
-    <div class="stat-value">${fmtMoney(byStatus['received']||0)}</div><div class="stat-label">Recibido</div></div></div>
+    <div class="stat-value">${_repM(byStatus['received']||0)}</div><div class="stat-label">Recibido</div></div></div>
 </div>
 
 <div class="card"><div class="card-header">
@@ -568,13 +575,13 @@ function renderReporteCompras() {
       const pct = totalPOs ? total/totalPOs*100 : 0;
       return `<tr>
         <td><strong>${name}</strong></td>
-        <td class="number-cell text-right">${fmtMoney(total)}</td>
+        <td class="number-cell text-right">${_repM(total)}</td>
         <td class="text-right">${fmtPct(pct)}</td>
         <td><div class="progress-bar"><div class="progress-fill" style="width:${pct}%"></div></div></td>
       </tr>`;
     }).join('')}
   </tbody>
-  <tfoot><tr class="total-row"><td>TOTAL</td><td class="number-cell text-right">${fmtMoney(totalPOs)}</td><td colspan="2"></td></tr></tfoot>
+  <tfoot><tr class="total-row"><td>TOTAL</td><td class="number-cell text-right">${_repM(totalPOs)}</td><td colspan="2"></td></tr></tfoot>
   </table>
 </div></div></div>`;
 }
@@ -619,15 +626,15 @@ function renderReporteRentabilidad() {
       <div style="display:grid;gap:12px">
         <div style="display:flex;justify-content:space-between;padding:10px;background:var(--bg);border-radius:8px">
           <span style="font-size:13px;color:var(--text-muted)">Facturado Total</span>
-          <strong>${fmtMoney(totBilled)}</strong>
+          <strong>${_repM(totBilled)}</strong>
         </div>
         <div style="display:flex;justify-content:space-between;padding:10px;background:var(--bg);border-radius:8px">
           <span style="font-size:13px;color:var(--text-muted)">Costo Real Total</span>
-          <strong class="text-danger">${fmtMoney(totCosts)}</strong>
+          <strong class="text-danger">${_repM(totCosts)}</strong>
         </div>
         <div style="display:flex;justify-content:space-between;padding:10px;background:${totMargin >= 0 ? 'var(--success-light)' : 'var(--danger-light)'};border-radius:8px;border:1px solid ${totMargin >= 0 ? 'var(--success)' : 'var(--danger)'}">
           <span style="font-size:13px;font-weight:600">Margen Bruto</span>
-          <strong class="${totMargin >= 0 ? 'text-success' : 'text-danger'}">${fmtMoney(totMargin)} (${fmtPct(totMarginPct)})</strong>
+          <strong class="${totMargin >= 0 ? 'text-success' : 'text-danger'}">${_repM(totMargin)} (${fmtPct(totMarginPct)})</strong>
         </div>
         <div style="margin-top:8px">
           <div style="font-size:11px;color:var(--text-muted);margin-bottom:6px">MARGEN GLOBAL</div>
@@ -660,14 +667,14 @@ function renderReporteRentabilidad() {
       ${rows.map(r => `<tr>
         <td><strong>${r.p.name}</strong><br><span style="font-size:11px;color:var(--text-muted)">${r.p.client || ''}</span></td>
         <td>${statusBadge(r.p.status)}</td>
-        <td class="number-cell text-right">${fmtMoney(r.budget)}</td>
-        <td class="number-cell text-right">${fmtMoney(r.costs)}</td>
+        <td class="number-cell text-right">${_repM(r.budget)}</td>
+        <td class="number-cell text-right">${_repM(r.costs)}</td>
         <td class="number-cell text-right ${r.budgetVar >= 0 ? 'text-success' : 'text-danger'}">
           ${r.budgetVar >= 0 ? '+' : ''}${fmtPct(r.budgetVar)}
         </td>
-        <td class="number-cell text-right">${fmtMoney(r.billed)}</td>
-        <td class="number-cell text-right text-success">${fmtMoney(r.collected)}</td>
-        <td class="number-cell text-right ${r.margin >= 0 ? 'text-success' : 'text-danger'}">${fmtMoney(r.margin)}</td>
+        <td class="number-cell text-right">${_repM(r.billed)}</td>
+        <td class="number-cell text-right text-success">${_repM(r.collected)}</td>
+        <td class="number-cell text-right ${r.margin >= 0 ? 'text-success' : 'text-danger'}">${_repM(r.margin)}</td>
         <td class="text-right">
           <div class="progress-bar" style="width:80px;display:inline-block;vertical-align:middle">
             <div class="progress-fill ${r.marginPct >= 20 ? 'green' : r.marginPct >= 10 ? '' : r.marginPct >= 0 ? 'yellow' : 'red'}" style="width:${Math.max(0, Math.min(100, r.marginPct))}%"></div>
@@ -678,12 +685,12 @@ function renderReporteRentabilidad() {
     </tbody>
     <tfoot><tr class="total-row">
       <td colspan="2"><strong>TOTALES</strong></td>
-      <td class="number-cell text-right"><strong>${fmtMoney(rows.reduce((s,r)=>s+r.budget,0))}</strong></td>
-      <td class="number-cell text-right"><strong>${fmtMoney(totCosts)}</strong></td>
+      <td class="number-cell text-right"><strong>${_repM(rows.reduce((s,r)=>s+r.budget,0))}</strong></td>
+      <td class="number-cell text-right"><strong>${_repM(totCosts)}</strong></td>
       <td></td>
-      <td class="number-cell text-right"><strong>${fmtMoney(totBilled)}</strong></td>
-      <td class="number-cell text-right"><strong>${fmtMoney(rows.reduce((s,r)=>s+r.collected,0))}</strong></td>
-      <td class="number-cell text-right ${totMargin >= 0 ? 'text-success' : 'text-danger'}"><strong>${fmtMoney(totMargin)}</strong></td>
+      <td class="number-cell text-right"><strong>${_repM(totBilled)}</strong></td>
+      <td class="number-cell text-right"><strong>${_repM(rows.reduce((s,r)=>s+r.collected,0))}</strong></td>
+      <td class="number-cell text-right ${totMargin >= 0 ? 'text-success' : 'text-danger'}"><strong>${_repM(totMargin)}</strong></td>
       <td class="text-right ${totMarginPct >= 0 ? 'text-success' : 'text-danger'}"><strong>${fmtPct(totMarginPct)}</strong></td>
     </tr></tfoot>
   </table></div></div>

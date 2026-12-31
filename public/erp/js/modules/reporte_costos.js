@@ -15,7 +15,8 @@ function renderReporteCostos() {
     <div class="page-title">Reporte de Costos de Obra</div>
     <div class="page-subtitle">Control presupuestario y desviación por proyecto</div>
   </div>
-  <div class="page-actions">
+  <div class="page-actions" style="align-items:center;gap:12px">
+    ${typeof rsCurSelectorHtml === 'function' ? rsCurSelectorHtml('reporte_costos', 'active') : ''}
     <button class="btn btn-secondary" onclick="exportRptCostos()"><i class="fas fa-download"></i> Exportar CSV</button>
   </div>
 </div>
@@ -88,17 +89,21 @@ function _rptCosDateRange() {
 // Moneda base del reporte (empresa activa) + conversión: antes se sumaban costos en
 // ARS y facturas en USD crudo.
 function _rcBase() {
+  if (typeof rsDisplayCur === 'function') return rsDisplayCur('reporte_costos', 'active');
   try { var cs = DB.getAllCompanies(); var a = cs.find(function(c){ return c.id === DB._companyId; }); return (a && a.currency) || (cs[0] && cs[0].currency) || 'ARS'; }
   catch(e) { return 'ARS'; }
 }
 function _rcToBase(amount, rec, dateField) {
   if (!amount) return amount || 0;
   var base = _rcBase();
+  if (typeof rsConvTo === 'function') return rsConvTo(amount, rec, dateField, base);
   var from = (rec && (rec.currency || rec._company_currency)) || base;
   if (from === base) return amount;
   var d = (rec && dateField && rec[dateField]) || (typeof todayStr === 'function' ? todayStr() : '');
   return (typeof DB.convertCurrency === 'function') ? DB.convertCurrency(amount, from, base, d) : amount;
 }
+// Formatea en la moneda de display del reporte (símbolo correcto).
+function _rcM(n) { return fmtMoney(n, _rcBase()); }
 
 function _rptCosRefresh() {
   var f = window._rptCosFilters;
@@ -193,15 +198,15 @@ function _rptCosRefresh() {
         <strong>${escapeHtml(r.p.name)}</strong>
         <div style="font-size:11px;color:var(--text-muted)">${escapeHtml(r.p.client || '')} — ${escapeHtml(r.p.status || '')}</div>
       </td>
-      <td class="number-cell">${fmtMoney(r.budget)}</td>
-      <td class="number-cell">${fmtMoney(r.actualTotal)}</td>
-      ${!f.category ? `<td class="number-cell">${fmtMoney(r.siTotal)}</td>` : ''}
-      <td class="number-cell"><strong>${fmtMoney(r.totalCost)}</strong></td>
+      <td class="number-cell">${_rcM(r.budget)}</td>
+      <td class="number-cell">${_rcM(r.actualTotal)}</td>
+      ${!f.category ? `<td class="number-cell">${_rcM(r.siTotal)}</td>` : ''}
+      <td class="number-cell"><strong>${_rcM(r.totalCost)}</strong></td>
       <td style="min-width:110px">
         <div class="progress-bar"><div class="progress-fill" style="width:${pct.toFixed(0)}%;background:${r.deviation < 0 ? 'var(--danger)' : 'var(--primary)'}"></div></div>
         <span style="font-size:11px;color:var(--text-muted)">${pct.toFixed(0)}% ejecutado</span>
       </td>
-      <td class="number-cell" style="font-weight:700;color:${color}">${r.deviation >= 0 ? '' : '-'}${fmtMoney(Math.abs(r.deviation))}</td>
+      <td class="number-cell" style="font-weight:700;color:${color}">${r.deviation >= 0 ? '' : '-'}${_rcM(Math.abs(r.deviation))}</td>
       <td class="number-cell" style="color:${color};font-weight:600">${r.budget > 0 ? fmtPct(r.deviationPct) : '—'}</td>
     </tr>`;
   }).join('');
@@ -235,13 +240,13 @@ function _rptCosRefresh() {
         ${rows.length > 1 ? `<tfoot>
           <tr class="total-row">
             <td><strong>TOTAL</strong></td>
-            <td class="number-cell"><strong>${fmtMoney(totalBudget)}</strong></td>
-            <td class="number-cell"><strong>${fmtMoney(totalActual)}</strong></td>
-            ${!f.category ? `<td class="number-cell"><strong>${fmtMoney(totalSI)}</strong></td>` : ''}
-            <td class="number-cell"><strong>${fmtMoney(totalCost)}</strong></td>
+            <td class="number-cell"><strong>${_rcM(totalBudget)}</strong></td>
+            <td class="number-cell"><strong>${_rcM(totalActual)}</strong></td>
+            ${!f.category ? `<td class="number-cell"><strong>${_rcM(totalSI)}</strong></td>` : ''}
+            <td class="number-cell"><strong>${_rcM(totalCost)}</strong></td>
             <td></td>
             <td class="number-cell" style="font-weight:700;color:${totalDev >= 0 ? 'var(--success)' : 'var(--danger)'}">
-              ${totalDev >= 0 ? '' : '-'}${fmtMoney(Math.abs(totalDev))}
+              ${totalDev >= 0 ? '' : '-'}${_rcM(Math.abs(totalDev))}
             </td>
             <td class="number-cell" style="font-weight:700;color:${devPct >= 0 ? 'var(--success)' : 'var(--danger)'}">${fmtPct(devPct)}</td>
           </tr>
@@ -332,7 +337,7 @@ function _rptCosDetail(projectId) {
     var pct = project.budget > 0 ? (amt / project.budget * 100) : 0;
     return `<tr>
       <td style="font-size:12px">${escapeHtml(cat)}</td>
-      <td class="number-cell" style="font-size:12px">${fmtMoney(amt)}</td>
+      <td class="number-cell" style="font-size:12px">${_rcM(amt)}</td>
       <td class="number-cell" style="font-size:12px;color:var(--text-muted)">${pct.toFixed(1)}%</td>
     </tr>`;
   }).join('');
@@ -350,7 +355,7 @@ function _rptCosDetail(projectId) {
         <tbody>${catRows}</tbody>
         <tfoot><tr class="total-row">
           <td><strong>Total</strong></td>
-          <td class="number-cell"><strong>${fmtMoney(total)}</strong></td>
+          <td class="number-cell"><strong>${_rcM(total)}</strong></td>
           <td class="number-cell" style="color:${project.budget >= total ? 'var(--success)' : 'var(--danger)'}">
             <strong>${project.budget > 0 ? fmtPct(total / project.budget * 100) : '—'}</strong>
           </td>
