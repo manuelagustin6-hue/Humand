@@ -851,12 +851,18 @@ async function saveJE(id) {
     lines,
   };
 
+  var _jeId = id;
   if (id) {
     var _r = DB.update('journalEntries', id, data, { expectRev: DB.takeEditExpect('journalEntries', id) });
     if (_r && _r.__conflict) return;   // otro usuario lo cambió; DB avisó, reintento fuerza
     toast('Asiento actualizado', 'success');
   }
-  else { DB.insert('journalEntries', data); toast('Asiento creado', 'success'); }
+  else { var _ins = DB.insert('journalEntries', data); _jeId = _ins && _ins.id; toast('Asiento creado', 'success'); }
+
+  // Puente Contabilidad → Tesorería: si el asiento toca una cuenta de tesorería
+  // (línea con el código contable de una cuenta bancaria), genera/refresca el
+  // movimiento de tesorería vinculado.
+  try { if (typeof tesSyncTxFromJournal === 'function') tesSyncTxFromJournal(_jeId); } catch(e) {}
 
   window._jeLines = [];
   closeModal();
@@ -866,6 +872,8 @@ async function saveJE(id) {
 function deleteJE(id) {
   confirmDialog('¿Eliminar este asiento contable?', () => {
     DB.remove('journalEntries', id);
+    // Eliminar movimientos de tesorería generados por este asiento (sincronía).
+    try { DB.getAll('treasuryTx').forEach(function(t){ if (t.source === 'journal' && t.journal_entry_id === id) DB.remove('treasuryTx', t.id); }); } catch(e) {}
     toast('Asiento eliminado', 'warning');
     renderContabilidad();
   });
