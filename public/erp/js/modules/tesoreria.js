@@ -361,6 +361,14 @@ function openTxForm(type = 'expense') {
     ${_bookSelect('tx-book')}
   </div>
   <div class="form-group full">
+    <label class="form-label">Contrapartida contable (genera asiento)</label>
+    <select class="form-control" id="tx-counter">
+      <option value="">— Sin asiento automático —</option>
+      ${(DB.getAll('accounts')||[]).filter(a=>a.code).sort((a,b)=>String(a.code).localeCompare(String(b.code))).map(a=>`<option value="${a.code}">${a.code} · ${escapeHtml(a.name||'')}</option>`).join('')}
+    </select>
+    <small style="color:var(--text-muted)">Si la elegís, se genera el asiento automático (cuenta de tesorería ↔ contrapartida). La cuenta de tesorería debe tener código contable asignado.</small>
+  </div>
+  <div class="form-group full">
     <label class="form-label">Descripción *</label>
     <input class="form-control" id="tx-desc" placeholder="Descripción del movimiento">
   </div>
@@ -398,7 +406,7 @@ function saveTx(type) {
   const amount = parseFloat(document.getElementById('tx-amount').value);
   if (!accountId || !description || !amount) { toast('Cuenta, descripción e importe son obligatorios', 'error'); return; }
 
-  DB.insert('treasuryTx', {
+  var _tx = DB.insert('treasuryTx', {
     account_id: accountId,
     project_id: document.getElementById('tx-project').value || '',
     type,
@@ -410,15 +418,95 @@ function saveTx(type) {
     reference: document.getElementById('tx-ref').value.trim(),
   });
 
-  toast(`${type === 'income' ? 'Ingreso' : 'Egreso'} registrado`, 'success');
+  // Puente Tesorería → Contabilidad: si se eligió contrapartida, genera el asiento.
+  var _counter = (document.getElementById('tx-counter') || {}).value || '';
+  var _postedJE = false;
+  try { _postedJE = !!tesJournalFromTx(_tx, _counter); } catch(e) {}
+
+  toast(`${type === 'income' ? 'Ingreso' : 'Egreso'} registrado` + (_postedJE ? ' + asiento contable' : ''), 'success');
   closeModal();
   renderTesoreria();
+}
+
+// ── PUENTE TESORERÍA ↔ CONTABILIDAD ─────────────────────────────────────────
+// Un movimiento de dinero existe una sola vez y se refleja en ambos lados,
+// vinculados por treasuryTx.journal_entry_id ↔ journalEntry.treasury_tx_id.
+
+// Tesorería → Asiento: genera el asiento de un movimiento (cuenta de tesorería ↔
+// contrapartida elegida) y lo vincula. No duplica si el mov. ya tiene asiento.
+function tesJournalFromTx(tx, counterCode) {
+  if (!tx || !tx.id || tx.journal_entry_id) return null;
+  var amount = tx.amount || 0;
+  if (!(amount > 0)) return null;
+  var acc = DB.getById('bankAccounts', tx.account_id);
+  var bankCode = acc && acc.account_code;
+  if (!bankCode || !counterCode) return null;        // sin mapeo contable → no se postea
+  var accts = DB.getAll('accounts');
+  var bankAcct = accts.find(function(a){ return a.code === bankCode; });
+  var ctrAcct  = accts.find(function(a){ return a.code === counterCode; });
+  if (!bankAcct || !ctrAcct) return null;
+  var isIncome = tx.type === 'income';
+  var bankLine = { account_code: bankCode, account_name: bankAcct.name || bankCode, debit: isIncome ? amount : 0, credit: isIncome ? 0 : amount, description: tx.description || '' };
+  var ctrLine  = { account_code: counterCode, account_name: ctrAcct.name || counterCode, debit: isIncome ? 0 : amount, credit: isIncome ? amount : 0, description: tx.description || '' };
+  var entry = DB.insert('journalEntries', {
+    number: (typeof nextJournalNumber === 'function') ? nextJournalNumber() : '',
+    date: tx.date || todayStr(),
+    description: 'Mov. tesorería — ' + (tx.description || ''),
+    reference: tx.reference || '',
+    status: 'posted', auto_generated: true, operation_type: 'mov_tesoreria',
+    source: 'treasury', treasury_tx_id: tx.id,
+    project_id: tx.project_id || '', book: tx.book || 'A', currency: (acc && acc.currency) || '',
+    lines: isIncome ? [bankLine, ctrLine] : [ctrLine, bankLine],
+  });
+  if (entry && entry.id) DB.update('treasuryTx', tx.id, { journal_entry_id: entry.id });
+  return entry;
+}
+
+// Asiento → Tesorería: por cada línea sobre una cuenta con código contable de una
+// cuenta de tesorería, crea/refresca el movimiento vinculado. No actúa sobre
+// asientos nacidos de un movimiento (treasury_tx_id), para no duplicar.
+function tesSyncTxFromJournal(entryId) {
+  if (!entryId) return;
+  var entry = DB.getById('journalEntries', entryId);
+  // Sólo asientos MANUALES generan movimiento: los automáticos (cobros, pagos, etc.)
+  // ya crean su propio movimiento de tesorería desde su módulo → evita duplicar.
+  if (!entry || entry.treasury_tx_id || entry.auto_generated) return;
+  var byCode = {};
+  DB.getAll('bankAccounts').forEach(function(a){ if (a.account_code) byCode[a.account_code] = a; });
+  // Limpiar movimientos previos autogenerados por este asiento (ediciones).
+  DB.getAll('treasuryTx').forEach(function(t){
+    if (t.source === 'journal' && t.journal_entry_id === entryId) DB.remove('treasuryTx', t.id);
+  });
+  (entry.lines || []).forEach(function(l){
+    var acc = byCode[l.account_code];
+    if (!acc) return;
+    var debit = l.debit || 0, credit = l.credit || 0;
+    if (debit <= 0 && credit <= 0) return;
+    var isIncome = debit > 0;   // débito a cuenta de tesorería = entrada de fondos
+    DB.insert('treasuryTx', {
+      account_id: acc.id,
+      project_id: entry.project_id || '',
+      type: isIncome ? 'income' : 'expense',
+      book: entry.book || 'A',
+      category: 'Asiento contable',
+      description: entry.description || ('Asiento ' + (entry.number || '')),
+      amount: isIncome ? debit : credit,
+      date: entry.date || todayStr(),
+      reference: entry.number || entry.reference || '',
+      source: 'journal', journal_entry_id: entryId, auto_generated: true,
+    });
+  });
 }
 
 function deleteTx(id) {
   _tesEnsureCompany(id, 'treasuryTx');
   confirmDialog('¿Eliminar este movimiento?', () => {
+    var _t = DB.getById('treasuryTx', id);
     DB.remove('treasuryTx', id);
+    // Si el movimiento generó un asiento, lo eliminamos también (sincronía).
+    if (_t && _t.journal_entry_id && _t.source !== 'journal') {
+      try { DB.remove('journalEntries', _t.journal_entry_id); } catch(e) {}
+    }
     toast('Movimiento eliminado', 'warning');
     renderTesoreria();
   });

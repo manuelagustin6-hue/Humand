@@ -466,8 +466,12 @@ function livaRenderDDJJTab(compras, ventas) {
   const sussTotal     = compras.reduce((s,r) => s + (r.suss    ||0), 0);
   const sellosTotal   = compras.reduce((s,r) => s + (r.sellos  ||0), 0);
 
-  const saldo    = dfTotal - cfTotal - retIvaTotal;
-  const hayFavor = saldo <= 0;
+  // Saldo técnico de la DDJJ = Débito − Crédito (SIN retenciones). Las retenciones de
+  // IVA sufridas NO reducen el saldo técnico: son saldo a favor de libre disponibilidad
+  // y se muestran en un renglón separado.
+  const saldoTecnico = dfTotal - cfTotal;
+  const hayFavor = saldoTecnico <= 0;
+  const netoIngresar = saldoTecnico - retIvaTotal;   // informativo
 
   const row = (label, val, bold, colorClass) => `
 <tr>
@@ -505,18 +509,22 @@ function livaRenderDDJJTab(compras, ventas) {
         ${cf27 ? row('IVA 27% (compras)', cf27, false) : ''}
         ${row('Subtotal Crédito Fiscal', cfTotal, true, 'danger')}
 
-        ${retIvaTotal > 0 ? `
-        <tr style="background:var(--warning-light)">
-          <td colspan="2" style="font-weight:600;font-size:11px;color:#78350f;padding:6px 12px">RETENCIONES IVA SUFRIDAS</td>
-        </tr>
-        ${row('Ret. IVA sufridas', retIvaTotal, true, 'warning')}` : ''}
-
         <tr style="border-top:2px solid ${hayFavor?'var(--success)':'var(--danger)'}">
-          <td style="font-size:15px;font-weight:800;padding-top:10px">${hayFavor?'SALDO A FAVOR':'SALDO A PAGAR'}</td>
+          <td style="font-size:15px;font-weight:800;padding-top:10px">SALDO TÉCNICO (DF − CF) — ${hayFavor?'A FAVOR':'A PAGAR'}</td>
           <td class="text-right" style="font-size:15px;font-weight:800;color:var(--${hayFavor?'success':'danger'});padding-top:10px">
-            ${fmtMoney(Math.abs(saldo))}
+            ${fmtMoney(Math.abs(saldoTecnico))}
           </td>
         </tr>
+
+        ${retIvaTotal > 0 ? `
+        <tr style="background:var(--warning-light)">
+          <td colspan="2" style="font-weight:600;font-size:11px;color:#78350f;padding:6px 12px">SALDO DE LIBRE DISPONIBILIDAD</td>
+        </tr>
+        ${row('Ret. IVA sufridas (a favor, libre disponibilidad)', retIvaTotal, true, 'warning')}
+        <tr>
+          <td style="font-size:12px;color:var(--text-muted);padding-top:6px">Neto estimado a ingresar (técnico − ret. IVA)</td>
+          <td class="text-right" style="font-size:12px;color:var(--text-muted);padding-top:6px">${fmtMoney(Math.max(0, netoIngresar))}</td>
+        </tr>` : ''}
       </tbody>
     </table>
   </div>
