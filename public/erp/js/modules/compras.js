@@ -1793,6 +1793,12 @@ function saveSI(id) {
     var jeTaxes = { iva: tax };
     if (percIva  > 0) jeTaxes.percIva  = percIva;
     if (percIibb > 0) jeTaxes.percIibb = percIibb;
+    // Sellos y "otro" integran el total pero antes no entraban al asiento → el pasivo
+    // a Proveedores quedaba corto. Ahora se pasan para generar su propia línea.
+    var _jeSellos = taxes.filter(function(t){ return t.type === 'sellos'; }).reduce(function(s,t){ return s + (t.amount||0); }, 0);
+    var _jeOtros  = taxes.filter(function(t){ return t.type === 'otro'; }).reduce(function(s,t){ return s + (t.amount||0); }, 0);
+    if (_jeSellos > 0) jeTaxes.sellos = _jeSellos;
+    if (_jeOtros  > 0) jeTaxes.otros  = _jeOtros;
     var _sup = DB.getById('suppliers', supplierId) || {};
     var _cert = certId ? DB.getById('certificates', certId) : null;
     // La certificación con split A/B (AB) manda: define el prorrateo entre libros.
