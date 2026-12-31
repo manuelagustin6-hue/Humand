@@ -247,7 +247,8 @@ function openRequisitionForm(id = null) {
   const req = id ? DB.getById('purchaseRequisitions', id) : null;
   const projects = DB.getAll('projects');
   const rubros = DB.getAll('rubros');
-  const nextNum = `OP-${new Date().getFullYear()}-${String(DB.getAll('purchaseRequisitions').length + 1).padStart(3, '0')}`;
+  const _yrOP = new Date().getFullYear();
+  const nextNum = `OP-${_yrOP}-${String(nextDocSeq(DB.getAll('purchaseRequisitions'),'number','OP-'+_yrOP)).padStart(3, '0')}`;
   const items = req?.items || [{ description: '', rubro: '', unit: 'un', quantity: 1, unit_price: 0, total: 0 }];
   const rubroOpts = rubros.map(r => `<option value="${r.name}">${r.code} — ${r.name}</option>`).join('');
 
@@ -486,7 +487,8 @@ function doConvertToOC(reqId) {
   }));
   const subtotal = items.reduce((s, it) => s + (it.total || 0), 0);
   const tax = subtotal * _defIvaRate() / 100;
-  const nextNum = `OC-${new Date().getFullYear()}-${String(DB.getAll('purchaseOrders').length + 1).padStart(3, '0')}`;
+  const _yrOC = new Date().getFullYear();
+  const nextNum = `OC-${_yrOC}-${String(nextDocSeq(DB.getAll('purchaseOrders'),'number','OC-'+_yrOC)).padStart(3, '0')}`;
 
   const po = DB.insert('purchaseOrders', {
     number: nextNum,
@@ -575,7 +577,7 @@ function renderPOTable() {
   }
   const pos = _poScopedPOs();
   const projects = (typeof DB.getAllProjectsConsolidated === 'function') ? DB.getAllProjectsConsolidated() : DB.getAll('projects');
-  const suppliers = DB.getAll('suppliers');
+  const suppliers = (typeof DB.getAllConsolidated === 'function') ? DB.getAllConsolidated('suppliers') : DB.getAll('suppliers');
   const _multiCur = !window._poCompany && Object.keys(pos.reduce(function(m,p){ m[_poCur(p)]=1; return m; }, {})).length > 1;
 
   const totalPending = pos.filter(p => ['draft','sent'].includes(p.status)).reduce((s,p) => s+p.total, 0);
@@ -641,7 +643,7 @@ function buildPORows(pos, projects, suppliers) {
         <button class="btn-ghost btn btn-sm" onclick="viewPO('${po.id}')"><i class="fas fa-eye"></i></button>
         <button class="btn-ghost btn btn-sm" onclick="openPOForm('${po.id}')"><i class="fas fa-edit"></i></button>
         ${po.status === 'sent' ? `<button class="btn btn-sm btn-success" onclick="receivePO('${po.id}')"><i class="fas fa-check"></i> Recibir</button>` : ''}
-        ${po.status === 'received' ? `<button class="btn btn-sm btn-primary" onclick="generateSIFromPO('${po.id}')"><i class="fas fa-file-invoice"></i> Factura</button>` : ''}
+        ${po.status === 'received' && !DB.getAll('supplierInvoices').some(si => si.po_id === po.id) ? `<button class="btn btn-sm btn-primary" onclick="generateSIFromPO('${po.id}')"><i class="fas fa-file-invoice"></i> Factura</button>` : ''}
         <button class="btn-ghost btn btn-sm danger" onclick="deletePO('${po.id}')"><i class="fas fa-trash"></i></button>
       </div></td>
     </tr>`;
@@ -654,7 +656,7 @@ function filterPOs(q, status) {
   if (q !== undefined) window._poFilters.q = q.toLowerCase();
   if (status !== undefined) window._poFilters.status = status;
   let pos = _poScopedPOs();
-  const suppliers = DB.getAll('suppliers');
+  const suppliers = (typeof DB.getAllConsolidated === 'function') ? DB.getAllConsolidated('suppliers') : DB.getAll('suppliers');
   const f = window._poFilters;
   if (f.q) pos = pos.filter(po => {
     const s = suppliers.find(s => s.id === po.supplier_id);
@@ -722,7 +724,8 @@ function openPOForm(id) {
   const projects = DB.getAll('projects');
   const suppliers = DB.getAll('suppliers');
   const items = po ? (po.items || []) : [{ description: '', unit: 'un', quantity: 1, unit_price: 0, total: 0 }];
-  const nextNum = 'OC-' + new Date().getFullYear() + '-' + String(DB.getAll('purchaseOrders').length + 1).padStart(3, '0');
+  const _yrOC2 = new Date().getFullYear();
+  const nextNum = 'OC-' + _yrOC2 + '-' + String(nextDocSeq(DB.getAll('purchaseOrders'),'number','OC-'+_yrOC2)).padStart(3, '0');
   window._poItems = items.map(function(it) { return Object.assign({}, it); });
 
   const LBL = 'font-size:10px;font-weight:700;color:#94a3b8;letter-spacing:.6px;text-transform:uppercase;display:block;margin-bottom:5px';
@@ -989,7 +992,7 @@ function buildSupplierRows(suppliers) {
 function filterSuppliers(q) {
   q = q.toLowerCase();
   let sups = DB.getAll('suppliers');
-  if (q) sups = sups.filter(s => s.name.toLowerCase().includes(q) || s.cuit.includes(q) || s.contact.toLowerCase().includes(q));
+  if (q) sups = sups.filter(s => (s.name||'').toLowerCase().includes(q) || (s.cuit||'').includes(q) || (s.contact||'').toLowerCase().includes(q));
   const wrap = document.getElementById('suppliers-table-wrap');
   if (wrap) wrap.innerHTML = buildSupplierRows(sups);
 }
@@ -1375,7 +1378,8 @@ function openSIForm(id, prefillPoId, prefillCertId) {
   });
   const suppliers = DB.getAll('suppliers');
   const projects  = DB.getAll('projects');
-  const nextNum   = 'FPROV-' + new Date().getFullYear() + '-' + String(DB.getAll('supplierInvoices').length + 1).padStart(3, '0');
+  const _yrFP = new Date().getFullYear();
+  const nextNum   = 'FPROV-' + _yrFP + '-' + String(nextDocSeq(DB.getAll('supplierInvoices'),'number','FPROV-'+_yrFP)).padStart(3, '0');
   const _siCountry = (typeof fiscalCountry === 'function') ? fiscalCountry() : 'AR';
   const _siInfo    = (typeof fiscalFormatInfo === 'function') ? fiscalFormatInfo(_siCountry) : { example: '', hint: '' };
   // Tipo por defecto es 'A' (fiscal) → el N° debe ser el real del proveedor con formato legal.
@@ -1398,7 +1402,7 @@ function openSIForm(id, prefillPoId, prefillCertId) {
   var selectedSupplierId = (si && si.supplier_id)  || (prefillPO && prefillPO.supplier_id) || (prefillContractForCert && prefillContractForCert.contractor_id) || '';
   var selectedProjectId  = (si && si.project_id)   || (prefillPO && prefillPO.project_id)  || (prefillCert && prefillCert.project_id) || '';
   var defaultSubtotal    = si ? si.subtotal : (prefillPO ? (prefillPO.subtotal || 0) : (prefillCert ? (prefillCert.net_amount || 0) : 0));
-  var defaultIvaRate     = si ? (si.iva_rate || 21) : 21;
+  var defaultIvaRate     = si ? (si.iva_rate != null ? si.iva_rate : 21) : _defIvaRate();
   var defaultTax         = si ? si.tax      : (prefillPO ? (prefillPO.tax || 0) : (prefillCert ? ((prefillCert.net_amount || 0) * _defIvaRate() / 100) : 0));
   var defaultPercIva     = si ? (si.perc_iva  || 0) : 0;
   var defaultPercIibb    = si ? (si.perc_iibb || 0) : 0;
@@ -1679,7 +1683,7 @@ function prefillSIFromCert(certId) {
 
 function siRecalcFromSubtotal() {
   var sub  = numParse(document.getElementById('si-subtotal').value);
-  var rate = parseFloat((document.getElementById('si-iva-rate') || {}).value) || 21;
+  var rate = _siReadIvaRate();
   var taxEl = document.getElementById('si-tax');
   if (taxEl && document.activeElement !== taxEl) taxEl.value = numFmt(Math.round(sub * rate) / 100);
   siRecalcTotal();
@@ -1687,7 +1691,7 @@ function siRecalcFromSubtotal() {
 
 function siRecalcFromRate() {
   var sub  = numParse(document.getElementById('si-subtotal').value);
-  var rate = parseFloat((document.getElementById('si-iva-rate') || {}).value) || 21;
+  var rate = _siReadIvaRate();
   var taxEl = document.getElementById('si-tax');
   if (taxEl) taxEl.value = numFmt(Math.round(sub * rate) / 100);
   siRecalcTotal();
@@ -1726,10 +1730,11 @@ function saveSI(id) {
     if (!siNorm.ok) { toast(siNorm.message, 'error'); return; }
     siNum = siNorm.value;
   } else if (!siNum) {
-    siNum = 'FPROV-' + new Date().getFullYear() + '-' + String(DB.getAll('supplierInvoices').length + 1).padStart(3, '0');
+    var _yrFP2 = new Date().getFullYear();
+    siNum = 'FPROV-' + _yrFP2 + '-' + String(nextDocSeq(DB.getAll('supplierInvoices'),'number','FPROV-'+_yrFP2)).padStart(3, '0');
   }
   var sub       = numParse(document.getElementById('si-subtotal').value);
-  var ivaRate   = parseFloat((document.getElementById('si-iva-rate') || {}).value) || 21;
+  var ivaRate   = _siReadIvaRate();
   var taxRaw    = numParse(document.getElementById('si-tax').value);
   var tax       = isNaN(taxRaw) ? Math.round(sub * ivaRate) / 100 : taxRaw;
   var taxes     = (window._siTaxLines || []).filter(Boolean).filter(function(t) { return t.amount > 0; });
@@ -1876,6 +1881,12 @@ function _defIvaRate() {
   return c === 'US' ? 0 : (c === 'UY' ? 22 : 21);
 }
 
+// Lee la alícuota del form respetando el 0% (Exento): NO usar `|| 21`, que pisa el 0.
+function _siReadIvaRate() {
+  var r = parseFloat((document.getElementById('si-iva-rate') || {}).value);
+  return isNaN(r) ? _defIvaRate() : r;
+}
+
 window._siTaxLines = [];
 
 // ---- SI IMPUTACION ----
@@ -1988,7 +1999,7 @@ function buildSiTaxSummaryHtml(opts) {
   opts = opts || {};
   var sub      = (opts.sub      !== undefined) ? opts.sub      : numParse((document.getElementById('si-subtotal') || {}).value);
   var iva      = (opts.iva      !== undefined) ? opts.iva      : numParse((document.getElementById('si-tax')      || {}).value);
-  var ivaRate  = (opts.ivaRate  !== undefined) ? opts.ivaRate  : (parseFloat((document.getElementById('si-iva-rate') || {}).value) || 21);
+  var ivaRate  = (opts.ivaRate  !== undefined) ? opts.ivaRate  : (_siReadIvaRate());
   var taxLines = (opts.taxLines !== undefined) ? opts.taxLines : ((window._siTaxLines || []).filter(Boolean).filter(function(t) { return t.amount > 0; }));
   var isRet = function(t) { return SI_RETENTION_TYPES.indexOf(t.type) !== -1; };
   var addToTotal = taxLines.filter(function(t){ return !isRet(t); }).reduce(function(s, t) { return s + (t.amount || 0); }, 0);

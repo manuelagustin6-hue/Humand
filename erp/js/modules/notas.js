@@ -112,7 +112,7 @@ function renderNotasTable(notas, dir) {
 
   if (!notas.length) return filterBar + `<div class="empty-state"><i class="fas fa-file-invoice"></i><p>Sin notas registradas.</p></div>`;
 
-  const rows = [...notas].sort((a,b)=>b.date.localeCompare(a.date)).map(n => {
+  const rows = [...notas].sort((a,b)=>(b.date||'').localeCompare(a.date||'')).map(n => {
     const nt    = NOTA_TYPES[n.type] || {};
     const proj  = projects.find(p=>p.id===n.project_id);
     const refLink = n.ref_doc_number

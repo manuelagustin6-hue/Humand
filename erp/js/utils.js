@@ -1,5 +1,19 @@
 /* ===== UTILITIES ===== */
 
+// Próximo correlativo de un documento: máximo sufijo numérico existente + 1 (NO la
+// cantidad de registros, que genera números duplicados al borrar uno). Filtra por
+// prefijo (ej. 'OC-2026-'). Sigue sin ser atómico, pero evita las colisiones típicas.
+function nextDocSeq(records, field, prefix) {
+  var max = 0;
+  (records || []).forEach(function(r) {
+    var v = String((r && r[field]) || '');
+    if (prefix && v.indexOf(prefix) !== 0) return;
+    var m = v.match(/(\d+)\s*$/);
+    if (m) { var n = parseInt(m[1], 10); if (!isNaN(n) && n > max) max = n; }
+  });
+  return max + 1;
+}
+
 // ---- FORMATTERS ----
 function _activeCurrency() {
   try {
