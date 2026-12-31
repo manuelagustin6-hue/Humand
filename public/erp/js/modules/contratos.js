@@ -78,7 +78,10 @@ function renderContractsListTab() {
 
   const active     = contracts.filter(c => c.status === 'active').length;
   const totalAmt   = contracts.reduce((s, c) => s + (c.total_amount || 0), 0);
-  const totalCert  = certs.filter(c => c.contract_id && c.status === 'approved').reduce((s, c) => s + (c.subtotal || 0), 0);
+  // Aislar por empresa: los contract_id se repiten entre razones sociales. Solo cuentan
+  // los certificados aprobados cuyo contrato está en el conjunto visible (misma empresa).
+  const _ctrKey = {}; contracts.forEach(c => { _ctrKey[((c._company_id||DB._companyId)||'') + '|' + c.id] = true; });
+  const totalCert  = certs.filter(c => c.contract_id && c.status === 'approved' && _ctrKey[((c._company_id||DB._companyId)||'') + '|' + c.contract_id]).reduce((s, c) => s + (c.subtotal || 0), 0);
   const avancePct  = totalAmt > 0 ? totalCert / totalAmt * 100 : 0;
 
   return `
@@ -130,7 +133,7 @@ function buildContractsTable(contracts, projects, suppliers, allCerts) {
   contracts.sort((a, b) => (b.start_date || '').localeCompare(a.start_date || '')).map(c => {
     const proj  = projects.find(p => p.id === c.project_id);
     const sup   = suppliers.find(s => s.id === c.contractor_id);
-    const certified = allCerts.filter(cert => cert.contract_id === c.id && cert.status === 'approved').reduce((s, cert) => s + (cert.subtotal || 0), 0);
+    const certified = allCerts.filter(cert => cert.contract_id === c.id && cert.status === 'approved' && ((cert._company_id||DB._companyId) === (c._company_id||DB._companyId))).reduce((s, cert) => s + (cert.subtotal || 0), 0);
     const avance = c.total_amount > 0 ? certified / c.total_amount * 100 : 0;
     const sCfg = CONTRACT_STATUS[c.status] || { label: c.status || '-', cls: 'badge-gray' };
     return '<tr>' +
@@ -1488,7 +1491,7 @@ function ccertItemRow(it, i) {
 
 window._ccertItems = [];
 function addCCertItem() {
-  const it = { description: '', unit: 'm²', quantity_contract: 0, quantity_prev: 0, quantity_period: 0, unit_price: 0, amount_period: 0, pct_complete: 0 };
+  const it = { description: '', unit: 'm²', quantity_contract: 0, quantity_prev: 0, quantity_period: 0, unit_price: 0, amount_period: 0, pct_complete: 0, retention_pct: 5 };
   window._ccertItems.push(it);
   const i = window._ccertItems.length - 1;
   const cont = document.getElementById('ccert-items');
@@ -1498,7 +1501,7 @@ function addCCertItem() {
 }
 
 function updateCCI(i, field, val) {
-  if (!window._ccertItems[i]) window._ccertItems[i] = { description: '', unit: 'm²', quantity_contract: 0, quantity_prev: 0, quantity_period: 0, unit_price: 0, amount_period: 0, pct_complete: 0 };
+  if (!window._ccertItems[i]) window._ccertItems[i] = { description: '', unit: 'm²', quantity_contract: 0, quantity_prev: 0, quantity_period: 0, unit_price: 0, amount_period: 0, pct_complete: 0, retention_pct: 5 };
   window._ccertItems[i][field] = val;
   const it = window._ccertItems[i];
   it.amount_period = (it.quantity_period || 0) * (it.unit_price || 0);

@@ -423,8 +423,11 @@ function renderCuentasBanco() {
 }
 
 function baCalcBalance(account, movements, treasuryTx) {
+  // Aislar por empresa: los account_id se repiten entre razones sociales, así que un
+  // movimiento de otra empresa no debe sumar al saldo de una cuenta homónima.
+  var _sameCo = function(x) { return account._company_id == null || x._company_id === account._company_id; };
   // Use bankMovements if available, fallback to treasuryTx
-  var mvts = movements.filter(function(m) { return m.account_id === account.id; });
+  var mvts = movements.filter(function(m) { return m.account_id === account.id && _sameCo(m); });
   var mvtSum = mvts.reduce(function(s, m) {
     return s + (m.type === 'credit' ? (m.amount || 0) : -(m.amount || 0));
   }, 0);
@@ -432,7 +435,7 @@ function baCalcBalance(account, movements, treasuryTx) {
   // Also add treasury transactions as fallback
   var txSum = 0;
   if (treasuryTx && treasuryTx.length) {
-    var txs = treasuryTx.filter(function(t) { return t.account_id === account.id; });
+    var txs = treasuryTx.filter(function(t) { return t.account_id === account.id && _sameCo(t); });
     txSum = txs.reduce(function(s, t) {
       return s + (t.type === 'income' ? (t.amount || 0) : -(t.amount || 0));
     }, 0);
@@ -497,7 +500,7 @@ function baRenderTabCuentas(accounts, movements, treasuryTx) {
           '<button class="btn btn-sm btn-primary" onclick="openBankMovementForm(\'' + acc.id + '\')">' +
             '<i class="fas fa-plus"></i> Movimiento' +
           '</button>' +
-          '<button class="btn btn-sm btn-secondary" onclick="baShowAccountMovements(\'' + acc.id + '\')">' +
+          '<button class="btn btn-sm btn-secondary" onclick="baShowAccountMovements(\'' + acc.id + '\',\'' + (acc._company_id || '') + '\')">' +
             '<i class="fas fa-list"></i> Ver' +
           '</button>' +
           '<button class="btn btn-sm btn-secondary" onclick="openBankAccountForm(\'' + acc.id + '\')">' +
@@ -609,17 +612,23 @@ function baRenderTabMovimientos(accounts, movements, treasuryTx) {
     '</div>';
 }
 
-function baShowAccountMovements(accountId) {
-  var accounts = DB.getAll('bankAccounts');
-  var movements = DB.getAll('bankMovements');
-  var treasuryTx = DB.getAll('treasuryTx');
+function baShowAccountMovements(accountId, companyId) {
+  // Consolidado + aislar por empresa: los account_id se repiten entre razones sociales.
+  var _cons = function(col) { return (typeof DB.getAllConsolidated === 'function') ? DB.getAllConsolidated(col) : DB.getAll(col); };
+  var accounts = _cons('bankAccounts');
+  var movements = _cons('bankMovements');
+  var treasuryTx = _cons('treasuryTx');
+  companyId = companyId || '';
 
-  var acc = accounts.find(function(a) { return a.id === accountId; });
+  var acc = accounts.find(function(a) { return a.id === accountId && (!companyId || (a._company_id||'') === companyId); })
+         || accounts.find(function(a) { return a.id === accountId; });
   if (!acc) return;
+  var _co = acc._company_id || '';
+  var _sameCo = function(x) { return !_co || (x._company_id||'') === _co; };
 
   var allMovements = [];
 
-  movements.filter(function(m) { return m.account_id === accountId; }).forEach(function(m) {
+  movements.filter(function(m) { return m.account_id === accountId && _sameCo(m); }).forEach(function(m) {
     allMovements.push({
       date: m.date, type: m.type === 'credit' ? 'Credito' : 'Debito',
       concept: m.concept || '-', ref: m.reference || '-',
@@ -627,7 +636,7 @@ function baShowAccountMovements(accountId) {
     });
   });
 
-  treasuryTx.filter(function(t) { return t.account_id === accountId; }).forEach(function(t) {
+  treasuryTx.filter(function(t) { return t.account_id === accountId && _sameCo(t); }).forEach(function(t) {
     allMovements.push({
       date: t.date, type: t.type === 'income' ? 'Ingreso' : 'Egreso',
       concept: t.description || t.category || '-', ref: t.reference || '-',

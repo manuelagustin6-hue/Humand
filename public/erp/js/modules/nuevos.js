@@ -57,7 +57,7 @@ function renderLeads() {
   // KPIs
   var active = leads.filter(function(l) { return l.stage !== 'won' && l.stage !== 'lost'; });
   var won    = leads.filter(function(l) { return l.stage === 'won'; });
-  var totalValue = active.reduce(function(s, l) { return s + ((l.value || 0) * (l.probability || 50) / 100); }, 0);
+  var totalValue = active.reduce(function(s, l) { return s + ((l.value || 0) * (l.probability != null ? l.probability : 50) / 100); }, 0);
   var wonValue   = won.reduce(function(s, l) { return s + (l.value || 0); }, 0);
 
   // Pipeline board
@@ -242,7 +242,7 @@ function leadGuardar(id) {
     contact_name: g('ld-contact'), contact_email: g('ld-email'), contact_phone: g('ld-phone'),
     stage: g('ld-stage') || 'prospect',
     value: parseFloat(g('ld-value')) || 0,
-    probability: parseInt(g('ld-prob')) || 50,
+    probability: (function(){ var v = parseInt(g('ld-prob')); return isNaN(v) ? 50 : v; })(),
     expected_close: g('ld-close'),
     assigned_to: g('ld-assign'),
     notes: g('ld-notes'),

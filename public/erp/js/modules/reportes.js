@@ -187,14 +187,14 @@ function renderReporteProyecto() {
       </tr></thead>
       <tbody>
         ${projects.map(p => {
-          const boqTotal = boqItems.filter(b=>b.project_id===p.id).reduce((s,b)=>s+b.total,0);
-          const actualTotal = actualCosts.filter(a=>a.project_id===p.id).reduce((s,a)=>s+a.amount,0);
-          const certTotal = certificates.filter(c=>c.project_id===p.id&&c.status==='approved').reduce((s,c)=>s+c.subtotal,0);
-          const invTotal = invoices.filter(i=>i.project_id===p.id).reduce((s,i)=>s+i.total,0);
-          const budget = p.budget || boqTotal;
+          const boqTotal = boqItems.filter(b=>b.project_id===p.id).reduce((s,b)=>s+(b.total||0),0);
+          const actualTotal = actualCosts.filter(a=>a.project_id===p.id).reduce((s,a)=>s+(a.amount||0),0);
+          const certTotal = certificates.filter(c=>c.project_id===p.id&&c.status==='approved').reduce((s,c)=>s+(c.subtotal||0),0);
+          const invTotal = invoices.filter(i=>i.project_id===p.id).reduce((s,i)=>s+(i.total||0),0);
+          const budget = (p.budget != null ? p.budget : 0) || boqTotal;
           const deviation = actualTotal - budget;
           const invIds = invoices.filter(i=>i.project_id===p.id).map(i=>i.id);
-          const collected = collections.filter(c=>invIds.includes(c.invoice_id)).reduce((s,c)=>s+c.amount,0);
+          const collected = collections.filter(c=>invIds.includes(c.invoice_id)).reduce((s,c)=>s+(c.amount||0),0);
 
           return `<tr>
             <td><strong>${p.name}</strong></td>
@@ -229,8 +229,9 @@ function renderFlujoCaja() {
   const txs = DB.getAll('treasuryTx');
   const projects = DB.getAll('projects');
 
-  const totalIncomeProj = projections.filter(p=>p.type==='income').reduce((s,p)=>s+(p.amount*(p.probability||100)/100),0);
-  const totalExpenseProj = projections.filter(p=>p.type==='expense').reduce((s,p)=>s+(p.amount*(p.probability||100)/100),0);
+  const _prob = p => (p.probability != null ? p.probability : 100);
+  const totalIncomeProj = projections.filter(p=>p.type==='income').reduce((s,p)=>s+((p.amount||0)*_prob(p)/100),0);
+  const totalExpenseProj = projections.filter(p=>p.type==='expense').reduce((s,p)=>s+((p.amount||0)*_prob(p)/100),0);
 
   return `
 <div class="stats-grid" style="grid-template-columns:repeat(3,1fr);margin-bottom:16px">
@@ -258,9 +259,9 @@ function renderFlujoCaja() {
       <th class="text-right">Monto</th><th class="text-right">Probabilidad</th><th class="text-right">Ponderado</th><th>Acciones</th>
     </tr></thead>
     <tbody>
-      ${projections.sort((a,b)=>a.expected_date.localeCompare(b.expected_date)).map(p => {
+      ${projections.slice().sort((a,b)=>(a.expected_date||'').localeCompare(b.expected_date||'')).map(p => {
         const proj = projects.find(x=>x.id===p.project_id);
-        const ponderado = p.amount * (p.probability||100) / 100;
+        const ponderado = (p.amount||0) * (p.probability!=null?p.probability:100) / 100;
         return `<tr>
           <td>${fmtDate(p.expected_date)}</td>
           <td>${statusBadge(p.type)}</td>
@@ -294,7 +295,7 @@ function renderFlujoCajaChart() {
     const m = p.expected_date?.slice(0,7) || '';
     if (!m) return;
     if (!months[m]) months[m] = { income: 0, expense: 0 };
-    const val = p.amount * (p.probability||100) / 100;
+    const val = (p.amount||0) * (p.probability!=null?p.probability:100) / 100;
     if (p.type === 'income') months[m].income += val;
     else months[m].expense += val;
   });
@@ -385,7 +386,7 @@ function saveProjection() {
     project_id: document.getElementById('pj-proj').value || '',
     expected_date: document.getElementById('pj-date').value,
     amount,
-    probability: parseInt(document.getElementById('pj-prob').value) || 80,
+    probability: (function(){ var v = parseInt(document.getElementById('pj-prob').value); return isNaN(v) ? 80 : v; })(),
   });
   toast('Proyección guardada', 'success');
   closeModal();

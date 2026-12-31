@@ -368,6 +368,16 @@ function exportRptCostos() {
     return true;
   });
 
+  // Las facturas de proveedores también integran el costo total en pantalla, así que
+  // el export debe incluirlas (antes solo exportaba actualCosts → subestimaba).
+  var sis = DB.getAll('supplierInvoices').filter(function(si) {
+    if (si.status === 'cancelled') return false;
+    if (f.project && si.project_id !== f.project) return false;
+    if (range.from && si.date && si.date < range.from) return false;
+    if (range.to && si.date && si.date > range.to) return false;
+    return true;
+  });
+
   var rows = [['Proyecto', 'Presupuesto', 'Categoría', 'Descripción', 'Fecha', 'Importe', 'Referencia']];
   costs.forEach(function(a) {
     var p = projects.find(function(x) { return x.id === a.project_id; });
@@ -381,6 +391,20 @@ function exportRptCostos() {
       a.reference || ''
     ]);
   });
+  if (!f.category) {   // las FP no tienen "category" de costo; se omiten si se filtra por categoría
+    sis.forEach(function(si) {
+      var p = projects.find(function(x) { return x.id === si.project_id; });
+      rows.push([
+        (p ? p.name : si.project_id) || '',
+        p ? (p.budget || 0) : '',
+        'Factura proveedor',
+        'FPROV ' + (si.number || ''),
+        si.date || '',
+        (si.total || 0),
+        si.number || ''
+      ]);
+    });
+  }
 
   var csv = rows.map(function(r) {
     return r.map(function(v) { return '"' + String(v).replace(/"/g, '""') + '"'; }).join(',');

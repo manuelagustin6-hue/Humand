@@ -514,20 +514,26 @@ function taxPlanEmpresa() {
     return dd.getFullYear()===year && (dd.getMonth()+1)===month;
   }
 
-  var siCo = DB.getAll('supplierInvoices').filter(function(si) {
-    return si.company_id===coId && inPeriod(si.date) && ['A','B','C','M'].includes(si.tipo_comprobante||'');
+  // Consolidado + aislar por empresa: DB.getAll solo ve la empresa ACTIVA, y los
+  // registros consolidados usan `_company_id` (no `company_id`). Sin esto, la posición
+  // de cualquier empresa distinta de la activa salía vacía o incorrecta.
+  var _c = function(col){ return (typeof DB.getAllConsolidated==='function') ? DB.getAllConsolidated(col) : DB.getAll(col); };
+  var _coMatch = function(x){ return (x._company_id||DB._companyId)===coId; };
+
+  var siCo = _c('supplierInvoices').filter(function(si) {
+    return _coMatch(si) && inPeriod(si.date) && ['A','B','C','M'].includes(si.tipo_comprobante||'');
   });
   var ivaC = siCo.reduce(function(a,i) { return a+(parseFloat(i.tax)||0); }, 0);
   var netoC= siCo.reduce(function(a,i) { return a+(parseFloat(i.subtotal)||0); }, 0);
 
-  var invCo = DB.getAll('invoices').filter(function(i) {
-    return i.company_id===coId && inPeriod(i.date) && ['A','B','C','M'].includes(i.tipo_comprobante||i.type||'');
+  var invCo = _c('invoices').filter(function(i) {
+    return _coMatch(i) && inPeriod(i.date) && ['A','B','C','M'].includes(i.tipo_comprobante||i.type||'');
   });
   var ivaD  = invCo.reduce(function(a,i) { return a+(parseFloat(i.tax)||0); }, 0);
   var netoV = invCo.reduce(function(a,i) { return a+(parseFloat(i.subtotal)||0); }, 0);
 
-  var colCo = DB.getAll('collections').filter(function(c) {
-    return c.company_id===coId && c.iva_incluido && c.tipo_cobranza==='cuota_formal' && inPeriod(c.date);
+  var colCo = _c('collections').filter(function(c) {
+    return _coMatch(c) && c.iva_incluido && c.tipo_cobranza==='cuota_formal' && inPeriod(c.date);
   });
   var ivaDCuotas = colCo.reduce(function(a,c) { return a+(parseFloat(c.iva_amount)||0); }, 0);
   var netoCuotas = colCo.reduce(function(a,c) { return a+(parseFloat(c.neto)||0); }, 0);
@@ -536,7 +542,7 @@ function taxPlanEmpresa() {
 
   var saldoIVA = ivaD - ivaC;
 
-  var poMes = DB.getAll('paymentOrders').filter(function(o) { return inPeriod(o.date); });
+  var poMes = _c('paymentOrders').filter(function(o) { return _coMatch(o) && inPeriod(o.date); });
   var retsByTipo = {};
   var totRets = 0;
   poMes.forEach(function(o) {

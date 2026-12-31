@@ -120,7 +120,7 @@ function buildPolyTable(polys) {
           <td class="number-cell text-right">
             <span class="badge ${balanced ? 'badge-green' : 'badge-red'}">${f.sumInc.toFixed(0)}%</span>
           </td>
-          <td class="number-cell text-right" style="font-weight:700;color:var(--primary)">${f.factor.toFixed(4)}</td>
+          <td class="number-cell text-right" style="font-weight:700;color:var(--primary)">${f.allOk ? f.factor.toFixed(4) : '—'}</td>
           <td><div class="table-actions">
             <button class="btn-ghost btn btn-sm" onclick="openPolyForm('${p.id}')"><i class="fas fa-edit"></i></button>
             <button class="btn-ghost btn btn-sm danger" onclick="deletePoly('${p.id}')"><i class="fas fa-trash"></i></button>

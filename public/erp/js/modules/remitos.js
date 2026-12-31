@@ -10,7 +10,7 @@
 function _genRemitoNumber() {
   var all = DB.getAll('receipts');
   var yr = new Date().getFullYear();
-  var seq = all.filter(function (r) { return (r.number || '').indexOf('REM-' + yr) === 0; }).length + 1;
+  var seq = nextDocSeq(all, 'number', 'REM-' + yr);
   return 'REM-' + yr + '-' + String(seq).padStart(3, '0');
 }
 
@@ -260,9 +260,20 @@ function saveRemito() {
 function deleteRemito(id) {
   confirmDialog('¿Eliminar este remito? Se eliminarán también sus ingresos a stock asociados.', function () {
     // Revertir: borrar movimientos de stock que referencian este remito.
+    var rec = DB.getById('receipts', id);
     DB.getAll('stockMovements').filter(function (m) { return m.ref_type === 'remito' && m.ref_id === id; })
       .forEach(function (m) { DB.remove('stockMovements', m.id); });
     DB.remove('receipts', id);
+    // Revertir el estado de la OC: si este remito la había dejado 'received' y, sin él,
+    // ya no está completa, volverla a 'sent' para que admita recepción de nuevo.
+    if (rec && rec.po_id) {
+      var po = DB.getById('purchaseOrders', rec.po_id);
+      if (po && po.status === 'received') {
+        var recvAll = _receivedForPo(po.id);
+        var completa = (po.items || []).every(function (it, idx) { return (recvAll[idx] || 0) >= (Number(it.quantity) || 0); });
+        if (!completa) DB.update('purchaseOrders', po.id, { status: 'sent' });
+      }
+    }
     toast('Remito eliminado', 'warning');
     renderRemitos();
   });

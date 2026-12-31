@@ -291,19 +291,19 @@ function renderODPForm(id) {
     </div>
     <div class="form-group">
       <label style="${LBL}">Responsable</label>
-      <input class="form-control" id="odp-responsable" value="${(odp && odp.responsable) || ''}" placeholder="Nombre del responsable" style="${FIELD}">
+      <input class="form-control" id="odp-responsable" value="${escapeHtml((odp && odp.responsable) || '')}" placeholder="Nombre del responsable" style="${FIELD}">
     </div>
     <div class="form-group">
       <label style="${LBL}">Aprobador</label>
-      <input class="form-control" id="odp-aprobador" value="${(odp && odp.aprobador) || ''}" placeholder="Nombre del aprobador" style="${FIELD}">
+      <input class="form-control" id="odp-aprobador" value="${escapeHtml((odp && odp.aprobador) || '')}" placeholder="Nombre del aprobador" style="${FIELD}">
     </div>
     <div class="form-group">
       <label style="${LBL}">Correos extra</label>
-      <input class="form-control" id="odp-correos" value="${(odp && odp.correos_extra) || ''}" placeholder="email@ejemplo.com" style="${FIELD}">
+      <input class="form-control" id="odp-correos" value="${escapeHtml((odp && odp.correos_extra) || '')}" placeholder="email@ejemplo.com" style="${FIELD}">
     </div>
     <div class="form-group full">
       <label style="${LBL}">Comentarios</label>
-      <textarea class="form-control" id="odp-comentarios" rows="2" style="${FIELD}">${(odp && odp.comentarios) || ''}</textarea>
+      <textarea class="form-control" id="odp-comentarios" rows="2" style="${FIELD}">${escapeHtml((odp && odp.comentarios) || '')}</textarea>
     </div>
   </div>
 </div>
@@ -371,10 +371,10 @@ function odpItemRow(it, i) {
       '<select style="' + SEL + ';color:' + (it.tipo ? '#1e293b' : '#94a3b8') + '" onchange="updateODPItem(' + i + ',\'tipo\',this.value)">' + tipoOpts + '</select>' +
     '</td>' +
     '<td style="' + C + '">' +
-      '<input style="' + INP + '" placeholder="Descripción del ítem..." value="' + (it.item_desc || '') + '" oninput="updateODPItem(' + i + ',\'item_desc\',this.value)">' +
+      '<input style="' + INP + '" placeholder="Descripción del ítem..." value="' + escapeHtml(it.item_desc || '') + '" oninput="updateODPItem(' + i + ',\'item_desc\',this.value)">' +
     '</td>' +
     '<td style="' + C + '">' +
-      '<input list="odp-units-' + i + '" style="' + INP + ';width:70px" value="' + (it.unit || '') + '" placeholder="un" oninput="updateODPItem(' + i + ',\'unit\',this.value)">' +
+      '<input list="odp-units-' + i + '" style="' + INP + ';width:70px" value="' + escapeHtml(it.unit || '') + '" placeholder="un" oninput="updateODPItem(' + i + ',\'unit\',this.value)">' +
       '<datalist id="odp-units-' + i + '">' +
         ['m²','m³','ml','un','gl','tn','kg','lt','Bolsa'].map(u => '<option value="' + u + '">').join('') +
       '</datalist>' +

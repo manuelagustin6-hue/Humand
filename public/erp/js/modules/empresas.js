@@ -514,6 +514,7 @@ function empSaveRate() {
 }
 
 function empDeleteRate(id) {
+  if (!requireEdit('empresas')) return;
   DB.removeGlobal('exchangeRates', id);
   var rates = DB.getExchangeRates();
   var tbody = document.getElementById('emp-rates-tbody');

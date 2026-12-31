@@ -822,7 +822,7 @@ function _concExport() {
       m.system.amount.toFixed(2),
       '"' + m.system.desc.replace(/"/g,'""') + '"',
       '"' + m.bank.desc.replace(/"/g,'""') + '"',
-      m.matchType === 'fuzzy' ? 'Fecha ±1d' : 'Exacto'
+      m.matchType === 'fuzzy' ? 'Fecha ±1d' : (m.matchType === 'net' ? 'Neto (s/imp.)' : 'Exacto')
     ].join(','));
   });
 
